@@ -155,7 +155,8 @@ verified def iaBytesEq(arrA: ImmArray Int, lenA: Int, arrB: ImmArray Int, lenB: 
 }
 
 verified def iaBytesConcat(arrA: ImmArray Int, lenA: Int, arrB: ImmArray Int, lenB: Int): Bytes = {
-    let la = iaEffectiveLen(arrA, lenA);
+    let la0 = iaEffectiveLen(arrA, lenA);
+    let la = if (la0 > 2147483647) 2147483647 else la0;
     let lb0 = iaEffectiveLen(arrB, lenB);
     let lb = if (lb0 > 2147483647 - la) 2147483647 - la else lb0;
     let total = la + lb;
