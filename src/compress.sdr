@@ -62,7 +62,7 @@ pub verified def compressErrorEq(a: CompressError, b: CompressError): Bool = mat
     _ -> false,
 }
 
-pub instance Eq CompressError {
+instance Eq CompressError {
     def (==)(a: CompressError, b: CompressError): Bool = compressErrorEq(a, b)
 }
 
@@ -713,7 +713,7 @@ verified def crc32UpdateSliceArr(
             cellSet(c, entry ^ (cur >>> 8));
             cellSet(i, idx + 1)
         };
-        i32ToInt(cellGet(c) ^ (-1i32)) & i64ToInt(4294967295i64)
+        i32ToInt(cellGet(c) ^ (-1i32)) & i64ToInt(4294967295)
     }
 }
 
@@ -2850,7 +2850,7 @@ verified def decompressGzipMember(input: Bytes, memberStart: Int, totalLen: Int)
                 let expectedCrc = readU32LE(input, endPos);
                 let expectedSize = readU32LE(input, endPos + 4);
                 let actualCrc = crc32(out);
-                let actualSize = bytesLen(out) & i64ToInt(4294967295i64);
+                let actualSize = bytesLen(out) & i64ToInt(4294967295);
                 if (expectedCrc != actualCrc) {
                     Err(ChecksumMismatch(expectedCrc, actualCrc))
                 } else if (expectedSize != actualSize) {
