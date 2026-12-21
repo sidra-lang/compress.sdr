@@ -1,8 +1,8 @@
-// Thread-safety (`Send`) verification for `Bytes` and compression/decompression APIs across `std.task.spawn`.
+// Thread-safety (`Send`) verification for `Bytes` and compression/decompression APIs across `std.conc.spawn`.
 
 use std.result.{Ok, Err}
 use std.str.{intToStr}
-use std.task.{spawn, await}
+use std.conc.{spawn, await}
 use sys.proc.{exit}
 use compress.{
     Bytes,
@@ -26,7 +26,7 @@ def check(name: String, cond: Bool): Void =
     }
 
 def main(): Void = {
-    let payload = bytesFromString("Send-safe immutable Bytes across std.task.spawn! 0123456789 repeat repeat repeat!");
+    let payload = bytesFromString("Send-safe immutable Bytes across std.conc.spawn! 0123456789 repeat repeat repeat!");
 
     // Pass immutable `Bytes` into spawned tasks and return `Bytes` results across threads.
     let tDeflate = spawn(() -> deflate(payload));
