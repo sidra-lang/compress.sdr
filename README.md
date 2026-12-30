@@ -21,7 +21,7 @@ Add to your `sidra.toml`:
 
 ```toml
 [deps]
-compress = { git = "github.com/sidra-lang/compress.sdr", version = "0.1.0" }
+compress = { git = "github.com/sidra-lang/compress.sdr", version = "0.2.1" }
 ```
 
 ```sidra
