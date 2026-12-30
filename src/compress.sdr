@@ -4,7 +4,7 @@
 /// `wasm32`, and `js` targets.
 
 use std.result.{Result, Ok, Err}
-use std.list.{listLen}
+use std.control.len
 use std.vec.{Vec, vecWithCap, vecPush, vecLen, vecGetOr}
 use std.buf.{bufWithCap, bufPushByte, bufToString}
 use std.str.{intToStr}
@@ -402,7 +402,7 @@ pub verified def bytesToString(bs: Bytes): String = match bs {
 
 /// Convert a `List Int` (each element masked to `0..255`) into a `Bytes` buffer.
 pub verified def bytesFromList(xs: List Int): Bytes = {
-    let n = listLen(xs);
+    let n = len(xs);
     let cap = if (n < 1) 1 else n;
     let arr = arrayNew(cap, 0);
     let cur = cellNew(xs);
@@ -827,7 +827,7 @@ pub verified def u32ToHex(v: Int): String = {
 // ---------------------------------------------------------------------------
 
 verified def makeIntArray(xs: List Int): ImmArray Int = {
-    let len = listLen(xs);
+    let len = len(xs);
     let arr = arrayNew(if (len < 1) 1 else len, 0);
     let cur = cellNew(xs);
     let hasMore = cellNew(match xs { Nil -> false, Cons(_, _) -> true });
