@@ -1,11 +1,12 @@
 # compress.sdr (`sidra-lang/compress.sdr`)
 
-Pure-Sidra **DEFLATE (RFC 1951)**, **zlib (RFC 1950)**, **gzip (RFC 1952)**, **CRC-32**, and **Adler-32** compression and decompression library, portable across `native` (Linux / macOS / Windows), `wasm32`, and `js` with zero C FFI dependencies.
+Pure-Sidra **DEFLATE (RFC 1951)**, **zlib (RFC 1950)**, **gzip (RFC 1952)**, **CRC-32**, **CRC-32C (Castagnoli)**, and **Adler-32** compression and checksum library, portable across `native` (Linux / macOS / Windows), `wasm-gc`, and `js` with zero C FFI dependencies.
 
 ## Features
 
 - **Binary-safe `Bytes` & `ByteBuf`**: safe for arbitrary `0x00..0xFF` binary payloads (no NUL truncation), with conversions for `String`, `List Int`, `Vec Int`, and hex.
 - **Checksums**:
+  - **CRC-32C** (Castagnoli / RFC 3720, poly `0x82F63B78`, 4-way parallel Slicing-by-8 + GF(2) combine, Z3-verified, pure self-TCO operating directly on `std.bytes.Bytes`, `std.bytes.ImmBytes`, and `String`): `crc32cBytes`, `crc32cImmBytes`, `crc32cUpdateBytes`, `crc32cUpdateBytesSlice`, `crc32cUpdateImmBytes`, `crc32cUpdateImmBytesSlice`, `crc32cString`, `crc32cCombine`
   - **CRC-32** (IEEE 802.3 / RFC 1952, 256-entry table-driven): `crc32`, `crc32Update`, `crc32UpdateSlice`, `crc32String`, `crc32List`
   - **Adler-32** (RFC 1950, chunked modulo): `adler32`, `adler32Update`, `adler32UpdateSlice`, `adler32String`, `adler32List`
 - **DEFLATE (RFC 1951)**:
@@ -21,14 +22,14 @@ Add to your `sidra.toml`:
 
 ```toml
 [deps]
-compress = { git = "github.com/sidra-lang/compress.sdr", version = "0.2.1" }
+compress = { git = "github.com/sidra-lang/compress.sdr", version = "0.3.0" }
 ```
 
 ```sidra
 use std.result.{Ok, Err}
 use compress.{
     bytesFromString, bytesToString,
-    crc32String, adler32String, u32ToHex,
+    crc32String, crc32cString, crc32cCombine, adler32String, u32ToHex,
     zlibCompress, zlibDecompress,
     gzipCompressLevel, gzipDecompress,
     compressErrorToString,
@@ -36,6 +37,7 @@ use compress.{
 
 def main(): Void = {
     printLn("CRC32:   " + u32ToHex(crc32String("123456789")));
+    printLn("CRC32C:  " + u32ToHex(crc32cString("123456789")));
     printLn("Adler32: " + u32ToHex(adler32String("Wikipedia")));
 
     let raw = bytesFromString("Hello, Sidra compress.sdr!");
@@ -58,9 +60,12 @@ def main(): Void = {
 ## Development
 
 ```sh
+sidra fmt --check
 sidra check
+sidra verify
 sidra doc compress
 sidra test
+sidra test --release
 ```
 
-The test suite includes both a portable pure-Sidra unit test suite (`tests/spec.sdr`, verified on `native`, `js`, and `wasm32`) and a live cross-implementation interoperability suite (`tests/interop.sdr`) against Python 3's standard `zlib` and `gzip` modules.
+The test suite includes a portable pure-Sidra unit test suite (`tests/spec.sdr`, verified on `native`, `js`, and `wasm-gc`), a `Send` concurrency test suite (`tests/send.sdr`), and a live cross-implementation interoperability suite (`tests/interop.sdr`) against Python 3's standard `zlib` and `gzip` modules.

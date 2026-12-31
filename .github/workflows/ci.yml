@@ -31,44 +31,13 @@ jobs:
           command -v z3
           z3 --version
 
-      - name: Resolve Sidra compiler commit
-        id: sidra-rev
+      - name: Install Sidra v0.10.0 toolchain
         run: |
-          SHA="$(git ls-remote https://github.com/sidra-lang/sidra.sdr.git refs/heads/main | awk '{print $1}')"
-          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Sidra toolchain
-        id: cache-sidra
-        uses: actions/cache@v4
-        with:
-          path: ~/.sidra
-          key: sidra-compress-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.sidra-rev.outputs.sha }}
-
-      - name: Build Sidra toolchain (on cache miss)
-        if: steps.cache-sidra.outputs.cache-hit != 'true'
-        run: |
-          if [ -d /opt/homebrew/opt/llvm/bin ]; then
-            export PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:$PATH"
-          fi
-          SRC="$(mktemp -d)"
-          git init "$SRC"
-          git -C "$SRC" fetch --depth 1 https://github.com/sidra-lang/sidra.sdr.git "${{ steps.sidra-rev.outputs.sha }}"
-          git -C "$SRC" checkout --detach FETCH_HEAD
-          make -C "$SRC" runtime stage1 stage2
-          mkdir -p "$HOME/.sidra/bin" "$HOME/.sidra/lib"
-          cp "$SRC/build/sidra2" "$HOME/.sidra/bin/sidra"
-          cp "$SRC/build/libsidra_runtime.a" "$HOME/.sidra/lib/libsidra_runtime.a"
-          rm -rf "$SRC"
-
-      - name: Add Sidra & LLVM to PATH
-        run: |
+          mkdir -p "$HOME/.sidra"
+          curl -fsSL "https://github.com/sidra-lang/sidra.sdr/releases/download/v0.10.0/sidra-v0.10.0-linux-x86_64.tar.gz" \
+            | tar -xz --strip-components=1 -C "$HOME/.sidra"
           echo "$HOME/.sidra/bin" >> "$GITHUB_PATH"
-          if [ -d /opt/homebrew/opt/llvm/bin ]; then
-            echo "/opt/homebrew/opt/llvm/bin" >> "$GITHUB_PATH"
-          fi
-          if [ -d /opt/homebrew/opt/lld/bin ]; then
-            echo "/opt/homebrew/opt/lld/bin" >> "$GITHUB_PATH"
-          fi
+          "$HOME/.sidra/bin/sidra" --version
 
       - name: Format, typecheck, verify, docs, debug + release tests & JS/WasmGC smoke check
         env:

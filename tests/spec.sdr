@@ -2,6 +2,19 @@
 
 use std.result.{Result, Ok, Err}
 use std.str.{intToStr}
+use std.bytes.{
+    Bytes as StdBytes,
+    ImmBytes,
+    bytesZeroed as stdBytesZeroed,
+    bytesSet as stdBytesSet,
+    bytesGet as stdBytesGet,
+    bytesLen as stdBytesLen,
+    bytesFromString as stdBytesFromString,
+    bytesToImm as stdBytesToImm,
+    immBytesEmpty,
+    immBytesFromString,
+    immBytesSlice,
+}
 use compress.{
     Bytes, MkBytes, ByteBuf, MkByteBuf, CompressError,
     UnexpectedEof, InvalidBlockType, StoredLengthMismatch, InvalidHuffmanTable,
@@ -12,6 +25,8 @@ use compress.{
     bytesFromString, bytesToString, bytesFromList, bytesToList, bytesToHex, bytesFromHex,
     byteBufNew, byteBufWithCap, byteBufLen, byteBufGet, byteBufPush, byteBufPushU16LE, byteBufPushU32LE, byteBufPushU32BE, byteBufPushBytes, byteBufToBytes,
     crc32, crc32Update, crc32String, crc32List,
+    crc32cBytes, crc32cImmBytes, crc32cUpdateBytes, crc32cUpdateBytesSlice,
+    crc32cUpdateImmBytes, crc32cUpdateImmBytesSlice, crc32cString, crc32cCombine,
     adler32, adler32Update, adler32String, adler32List, u32ToHex,
     deflate, deflateLevel, deflateList, inflate, inflateAtInto, inflateList,
     zlibCompress, zlibCompressLevel, zlibCompressList, zlibDecompress, zlibDecompressList,
@@ -568,8 +583,202 @@ def testContractAndBoundsRegressions(): Void = {
     }
 }
 
+def crc32cRefBit(c: Int, bit: Int): Int =
+    if (bit >= 8) c
+    else {
+        let next = if ((c & 1) != 0) (c >>> 1) ^ 2197175160 else c >>> 1;
+        crc32cRefBit(next, bit + 1)
+    }
+
+def crc32cRefBytesRange(b: StdBytes, off: Int, end: Int, state: Int): Int =
+    if (off >= end) (state ^ 4294967295) & 4294967295
+    else {
+        let next = crc32cRefBit((state ^ stdBytesGet(b, off)) & 4294967295, 0);
+        crc32cRefBytesRange(b, off + 1, end, next)
+    }
+
+def crc32cRefBytes(b: StdBytes): Int =
+    crc32cRefBytesRange(b, 0, stdBytesLen(b), 4294967295)
+
+def fillPatternStdBytes(b: StdBytes, i: Int, n: Int): Void =
+    if (i >= n) ()
+    else {
+        stdBytesSet(b, i, (i * 37 + 13) & 255);
+        fillPatternStdBytes(b, i + 1, n)
+    }
+
+def makePatternStdBytes(n: Int): StdBytes = {
+    let b = stdBytesZeroed(n);
+    fillPatternStdBytes(b, 0, n);
+    b
+}
+
+def fillListStdBytes(b: StdBytes, xs: List Int, i: Int): Void = match xs {
+    Nil -> (),
+    Cons(v, rest) -> {
+        stdBytesSet(b, i, v & 255);
+        fillListStdBytes(b, rest, i + 1)
+    },
+}
+
+def stdBytesFromList(xs: List Int, n: Int): StdBytes = {
+    let b = stdBytesZeroed(n);
+    fillListStdBytes(b, xs, 0);
+    b
+}
+
+def checkCrc32cLen(n: Int): Void = {
+    let b = makePatternStdBytes(n);
+    let ib = stdBytesToImm(b);
+    let expected = crc32cRefBytes(b);
+    let gotB = crc32cBytes(b);
+    let gotI = crc32cImmBytes(ib);
+    let tag = "crc32c len=" + intToStr(n);
+    check(tag + " range", gotB >= 0 && gotB <= 4294967295 && gotI >= 0 && gotI <= 4294967295);
+    check(tag + " Bytes", gotB == expected);
+    check(tag + " ImmBytes", gotI == expected);
+    if (n > 1) {
+        let mid = n / 2;
+        let c1B = crc32cUpdateBytesSlice(0, b, 0, mid);
+        let c2B = crc32cUpdateBytesSlice(c1B, b, mid, n - mid);
+        let c1I = crc32cUpdateImmBytesSlice(0, ib, 0, mid);
+        let c2I = crc32cUpdateImmBytesSlice(c1I, ib, mid, n - mid);
+        let part2 = crc32cUpdateImmBytesSlice(0, ib, mid, n - mid);
+        let comb = crc32cCombine(c1I, part2, n - mid);
+        check(tag + " stream Bytes", c2B == expected);
+        check(tag + " stream ImmBytes", c2I == expected);
+        check(tag + " combine", comb == expected)
+    } else ()
+}
+
+def checkCrc32cRange(cur: Int, last: Int): Void =
+    if (cur > last) ()
+    else {
+        checkCrc32cLen(cur);
+        checkCrc32cRange(cur + 1, last)
+    }
+
+def testCrc32c(): Void = {
+    // Official RFC 3720 / Castagnoli test vectors
+    check("crc32c empty string", crc32cString("") == 0);
+    check("crc32c empty Bytes", crc32cBytes(stdBytesZeroed(0)) == 0);
+    check("crc32c empty ImmBytes", crc32cImmBytes(immBytesEmpty()) == 0);
+
+    check("crc32c 123456789 string", crc32cString("123456789") == 3808858755);
+    checkStrEq("crc32c 123456789 hex", u32ToHex(crc32cString("123456789")), "e3069283");
+    check("crc32c 123456789 Bytes", crc32cBytes(stdBytesFromString("123456789")) == 3808858755);
+    check("crc32c 123456789 ImmBytes", crc32cImmBytes(immBytesFromString("123456789")) == 3808858755);
+
+    // 32 zero bytes -> 0x8A9136AA (2324772522)
+    let zeros32 = stdBytesZeroed(32);
+    check("crc32c 32 zeros Bytes", crc32cBytes(zeros32) == 2324772522);
+    check("crc32c 32 zeros ImmBytes", crc32cImmBytes(stdBytesToImm(zeros32)) == 2324772522);
+
+    // 32 0xFF bytes -> 0x62A8AB43 (1655221059)
+    let ff32 = stdBytesZeroed(32);
+    let fi = cellNew(0);
+    while (cellGet(fi) < 32) {
+        stdBytesSet(ff32, cellGet(fi), 255);
+        cellSet(fi, cellGet(fi) + 1)
+    };
+    check("crc32c 32 0xFF Bytes", crc32cBytes(ff32) == 1655221059);
+    check("crc32c 32 0xFF ImmBytes", crc32cImmBytes(stdBytesToImm(ff32)) == 1655221059);
+
+    // 32 ascending 0x00..0x1F -> 0x46DD794E (1188919630)
+    let asc32 = stdBytesZeroed(32);
+    let ai = cellNew(0);
+    while (cellGet(ai) < 32) {
+        stdBytesSet(asc32, cellGet(ai), cellGet(ai));
+        cellSet(ai, cellGet(ai) + 1)
+    };
+    check("crc32c 32 asc Bytes", crc32cBytes(asc32) == 1188919630);
+    check("crc32c 32 asc ImmBytes", crc32cImmBytes(stdBytesToImm(asc32)) == 1188919630);
+
+    // 32 descending 0x1F..0x00 -> 0x113FDB5C (289397596)
+    let desc32 = stdBytesZeroed(32);
+    let di = cellNew(0);
+    while (cellGet(di) < 32) {
+        stdBytesSet(desc32, cellGet(di), 31 - cellGet(di));
+        cellSet(di, cellGet(di) + 1)
+    };
+    check("crc32c 32 desc Bytes", crc32cBytes(desc32) == 289397596);
+    check("crc32c 32 desc ImmBytes", crc32cImmBytes(stdBytesToImm(desc32)) == 289397596);
+
+    // RFC 3720 Section B.4: 48-byte iSCSI Read (10) Command PDU -> 0xD9963A56 (3650501206)
+    let iscsiPdu = stdBytesFromList(
+        [
+            1, 192, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0,
+            20, 0, 0, 0,
+            0, 0, 4, 0,
+            0, 0, 0, 20,
+            0, 0, 0, 24,
+            40, 0, 0, 0, 0, 0, 0, 0,
+            2, 0, 0, 0, 0, 0, 0, 0,
+        ],
+        48
+    );
+    check("crc32c 48-byte iSCSI PDU Bytes", crc32cBytes(iscsiPdu) == 3650501206);
+    check("crc32c 48-byte iSCSI PDU ImmBytes", crc32cImmBytes(stdBytesToImm(iscsiPdu)) == 3650501206);
+    checkStrEq("crc32c 48-byte iSCSI PDU hex", u32ToHex(crc32cBytes(iscsiPdu)), "d9963a56");
+
+    // Long String (>= 64 bytes) fast path vs ImmBytes
+    let longStr = "The quick brown fox jumps over the lazy dog. 0123456789! The quick brown fox jumps over the lazy dog.";
+    check("crc32c long String == ImmBytes", crc32cString(longStr) == crc32cImmBytes(immBytesFromString(longStr)));
+
+    // Streaming Update & Slice clamping edge cases
+    let s1234 = stdBytesFromString("1234");
+    let s56789 = stdBytesFromString("56789");
+    check("crc32cUpdateBytes stream", crc32cUpdateBytes(crc32cUpdateBytes(0, s1234), s56789) == 3808858755);
+    check(
+        "crc32cUpdateImmBytes stream",
+        crc32cUpdateImmBytes(crc32cUpdateImmBytes(0, stdBytesToImm(s1234)), stdBytesToImm(s56789)) == 3808858755
+    );
+    check("crc32cCombine 1234 + 56789", crc32cCombine(crc32cBytes(s1234), crc32cBytes(s56789), 5) == 3808858755);
+    check("crc32cCombine len2=0", crc32cCombine(3808858755, 12345, 0) == 3808858755);
+    check("crc32cCombine len2<0", crc32cCombine(3808858755, 12345, -7) == 3808858755);
+    check("crc32cCombine empty left", crc32cCombine(0, 3808858755, 9) == 3808858755);
+    let zeros64 = stdBytesZeroed(64);
+    check("crc32cCombine 32z + 32z == 64z", crc32cCombine(2324772522, 2324772522, 32) == crc32cBytes(zeros64));
+
+    // Slice clamping edge cases (negative off, len <= 0, off past end, off + len past end)
+    let digits = stdBytesFromString("0123456789");
+    let digitsImm = stdBytesToImm(digits);
+    check("crc32cUpdateBytesSlice sub", crc32cUpdateBytesSlice(0, digits, 1, 9) == 3808858755);
+    check("crc32cUpdateImmBytesSlice sub", crc32cUpdateImmBytesSlice(0, digitsImm, 1, 9) == 3808858755);
+    check("crc32cUpdateBytesSlice neg len", crc32cUpdateBytesSlice(3808858755, digits, 0, -5) == 3808858755);
+    check("crc32cUpdateBytesSlice off>=len", crc32cUpdateBytesSlice(3808858755, digits, 100, 5) == 3808858755);
+    check("crc32cUpdateBytesSlice neg off", crc32cUpdateBytesSlice(0, digits, -3, 100) == crc32cBytes(digits));
+    check("crc32cUpdateImmBytesSlice neg off", crc32cUpdateImmBytesSlice(0, digitsImm, -3, 100) == crc32cImmBytes(digitsImm));
+
+    // Exhaustive reference comparison across boundaries:
+    // 0..100, 1023..1026, 4095..4098, 16383..16386, 65537
+    checkCrc32cRange(0, 100);
+    checkCrc32cRange(1023, 1026);
+    checkCrc32cRange(4095, 4098);
+    checkCrc32cRange(16383, 16386);
+    checkCrc32cLen(65537);
+
+    // Non-zero slice offset spanning multiple 4-way 16 KiB chunks + 3-way associative combine
+    let big = makePatternStdBytes(40000);
+    let bigImm = stdBytesToImm(big);
+    let subExp = crc32cRefBytesRange(big, 37, 39000, 4294967295);
+    check("crc32cBytes non-zero multi-chunk slice", crc32cUpdateBytesSlice(0, big, 37, 38963) == subExp);
+    check("crc32cImmBytes non-zero multi-chunk slice", crc32cUpdateImmBytesSlice(0, bigImm, 37, 38963) == subExp);
+    let subView = immBytesSlice(bigImm, 37, 39000);
+    check("crc32cImmBytes zero-copy immBytesSlice", crc32cImmBytes(subView) == subExp);
+    let cA = crc32cUpdateImmBytesSlice(0, bigImm, 0, 17000);
+    let cB = crc32cUpdateImmBytesSlice(0, bigImm, 17000, 16385);
+    let cC = crc32cUpdateImmBytesSlice(0, bigImm, 33385, 6615);
+    let bigExp = crc32cImmBytes(bigImm);
+    check("crc32cCombine 3-way left-assoc", crc32cCombine(crc32cCombine(cA, cB, 16385), cC, 6615) == bigExp);
+    check("crc32cCombine 3-way right-assoc", crc32cCombine(cA, crc32cCombine(cB, cC, 6615), 16385 + 6615) == bigExp)
+}
+
 def main(): Void = {
     testChecksums();
+    testCrc32c();
     testCoreRoundtrips();
     testKnownExternalVectors();
     testGzipOptionalHeadersAndMultiMember();

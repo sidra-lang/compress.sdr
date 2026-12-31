@@ -1,0 +1,497 @@
+/// High-throughput, pure-Sidra, Z3-verified CRC-32C (Castagnoli, reflected polynomial `0x82F63B78`)
+/// operating directly on `std.bytes.Bytes`, `std.bytes.ImmBytes`, and `String`.
+///
+/// Uses 4-way interleaved Slicing-by-8 over 4096-byte lanes (16384 bytes per parallel chunk) with
+/// precomputed GF(2) byte-shift tables and exact GF(2) matrix-power `crc32cCombine`.
+///
+/// Zero `Cell`, zero `while`, zero `unsafe`, zero raw `Ptr`, zero C FFI — portable across
+/// `native`, `wasm-gc`, and `js` targets.
+
+use std.bytes.{
+    Bytes,
+    ImmBytes,
+    bytesLen,
+    bytesGet,
+    bytesReadI64Le,
+    immBytesLen,
+    immBytesGet,
+    immBytesReadI64Le,
+    immBytesFromString,
+}
+
+// ===========================================================================
+// Z3-Verified Kernels (Called Directly by Production Hot Paths)
+// ===========================================================================
+
+/// Mask an integer to an unsigned 32-bit CRC value (`0..4294967295`).
+verified def crc32cMaskU32(x: Int): Int
+    ensures r -> 0 <= r && r <= 4294967295 && r == (x & 4294967295) && (r & 4294967295) == r
+= x & 4294967295
+
+/// Convert an external unsigned 32-bit CRC value into the pre-inverted internal `Int32` state.
+/// Proves exact round-trip recovery under final inversion and 32-bit masking.
+verified def crc32cInitState(crc: Int): Int32
+    ensures r -> (i32ToInt(r ^ (-1i32)) & 4294967295) == (crc & 4294967295)
+= intToI32(crc) ^ (-1i32)
+
+/// Convert an internal inverted `Int32` CRC state back into an unsigned 32-bit `Int` (`0..4294967295`).
+verified def crc32cFinishU32(state: Int32): Int
+    ensures r -> 0 <= r && r <= 4294967295 && r == (i32ToInt(state ^ (-1i32)) & 4294967295)
+= i32ToInt(state ^ (-1i32)) & 4294967295
+
+/// Clamp a `(off, len)` byte slice against buffer length `total` without signed overflow.
+/// Returns half-open bounds `(start, end)` satisfying `0 <= start <= end <= total`.
+verified def crc32cClampSlice(total: Int, off: Int, len: Int): (Int, Int)
+    requires total >= 0
+    ensures res -> match res {
+        (start, end) ->
+            0 <= start
+            && start <= end
+            && end <= total
+            && ((off >= 0 && len >= 0 && off <= total - len) ==> (start == off && end == off + len))
+            && ((len <= 0 || off >= total) ==> start == end),
+    }
+= {
+    let start = if (off < 0) 0 else if (off > total) total else off;
+    let avail = total - start;
+    let count = if (len < 0) 0 else if (len > avail) avail else len;
+    (start, start + count)
+}
+
+/// Verified check that `[off, end)` contains at least one full 4-way 16384-byte chunk
+/// (`4 * 4096` bytes) without signed overflow.
+verified def crc32cCanRun4Way(off: Int, end: Int): Bool
+    requires 0 <= off && off <= end
+    ensures r ->
+    (r <==> (end - off >= 16384))
+    && (r ==> (
+        off + 4096 <= end
+        && off + 8192 <= end
+        && off + 12288 <= end
+        && off + 16384 <= end
+    ))
+    = end - off >= 16384
+
+/// Verified 4-way block partition for `[off, end)` when `end - off >= 16384`.
+/// Returns `(lane0Limit, nextOff)` proving all four 4096-byte lanes partition `[off, nextOff)`
+/// contiguously and strictly inside `[off, end)`.
+verified def crc32cPartition4Way(off: Int, end: Int): (Int, Int)
+    requires 0 <= off && off <= end && end - off >= 16384
+    ensures res -> match res {
+        (limit, nextOff) ->
+            limit == off + 4096
+            && nextOff == off + 16384
+            && off < limit
+            && limit + 4096 == off + 8192
+            && limit + 8192 == off + 12288
+            && limit + 12288 == nextOff
+            && nextOff <= end
+            && (end - nextOff) == (end - off) - 16384
+            && (end - nextOff) >= 0,
+    }
+= (off + 4096, off + 16384)
+
+/// Verified 8-byte-aligned end offset for single-stream Slicing-by-8 tail processing.
+/// Proves `(r - off)` is a multiple of 8 and `0 <= end - r < 8`.
+verified def crc32cTail8End(off: Int, end: Int): Int
+    requires 0 <= off && off <= end
+    ensures r ->
+    off <= r
+    && r <= end
+    && ((r - off) & 7) == 0
+    && (end - r) >= 0
+    && (end - r) < 8
+    = off + ((end - off) & (-8))
+
+/// Verified lookup-table size guard for Slicing-by-8 (`2048` entries) and 4 KiB fast-shift (`1024` entries).
+verified def crc32cTableReady(tblLen: Int, shiftTblLen: Int): Bool
+    ensures r -> r <==> (tblLen >= 2048 && shiftTblLen >= 1024)
+= tblLen >= 2048 && shiftTblLen >= 1024
+
+/// Verified precomputed GF(2) shift-matrix table size guard (`63 * 32 == 2016` entries).
+verified def crc32cCombineTableReady(matsLen: Int): Bool
+    ensures r -> r <==> (matsLen >= 2016)
+= matsLen >= 2016
+
+/// Verified base index `bitIdx * 32` into the 63-matrix GF(2) power table.
+verified def crc32cCombineShiftBase(bitIdx: Int): Int
+    requires 0 <= bitIdx && bitIdx < 63
+    ensures r -> r == bitIdx * 32 && 0 <= r && r + 32 <= 2016
+= bitIdx * 32
+
+/// Verified termination and bit-index progress step for binary-exponentiated GF(2) combine.
+verified def crc32cCombineBitStep(remLen: Int, bitIdx: Int): (Int, Int)
+    requires remLen > 0 && 0 <= bitIdx && bitIdx < 63
+    ensures res -> match res {
+        (nextRem, nextBit) ->
+            nextRem == (remLen >>> 1)
+            && nextRem >= 0
+            && nextRem < remLen
+            && nextBit == bitIdx + 1
+            && nextBit <= 63,
+    }
+= (remLen >>> 1, bitIdx + 1)
+
+/// Verified final XOR and unsigned 32-bit masking for `crc32cCombine`.
+verified def crc32cCombineXor(shifted1: Int32, crc2: Int): Int
+    ensures r -> 0 <= r && r <= 4294967295 && r == ((i32ToInt(shifted1) ^ crc2) & 4294967295)
+= (i32ToInt(shifted1) ^ crc2) & 4294967295
+
+// ===========================================================================
+// Precomputed Tables (Built Once via Pure Self-TCO Recursion)
+// ===========================================================================
+
+// Castagnoli reflected CRC-32C polynomial: 0x82F63B78.
+def crc32cPoly: Int = 2197175160
+
+// Unsigned 32-bit mask: 0xFFFFFFFF.
+def crc32cU32Mask: Int = 4294967295
+
+def crc32cBitStep(c: Int, bit: Int): Int =
+    if (bit >= 8) c
+    else {
+        let next = if ((c & 1) != 0) (c >>> 1) ^ crc32cPoly else c >>> 1;
+        crc32cBitStep(next, bit + 1)
+    }
+
+def fillT0(arr: MutArray Int32, i: Int): Void =
+    if (i >= 256) ()
+    else {
+        arraySet(arr, i, intToI32(crc32cBitStep(i, 0)));
+        fillT0(arr, i + 1)
+    }
+
+def fillTk(arr: MutArray Int32, k: Int, i: Int): Void =
+    if (k >= 8) ()
+    else if (i >= 256) fillTk(arr, k + 1, 0)
+    else {
+        let prev = i32ToInt(arrayGet(arr, (k - 1) * 256 + i)) & crc32cU32Mask;
+        let t0v = i32ToInt(arrayGet(arr, prev & 255)) & crc32cU32Mask;
+        let cur = (prev >>> 8) ^ t0v;
+        arraySet(arr, k * 256 + i, intToI32(cur));
+        fillTk(arr, k, i + 1)
+    }
+
+def buildSb8Table(): ImmArray Int32 = {
+    let arr = arrayNew(2048, 0i32);
+    fillT0(arr, 0);
+    fillTk(arr, 1, 0);
+    arrayFreeze(arr)
+}
+
+def sb8Table: ImmArray Int32 = buildSb8Table()
+
+// GF(2) 32x32 matrix-vector multiply over ImmArray Int32.
+def gf2TimesImmLoop(mat: ImmArray Int32, base: Int, vec: Int, i: Int, sum: Int32): Int32 =
+    if (vec == 0 || i >= 32) sum
+    else {
+        let nextSum = if ((vec & 1) != 0) sum ^ immArrayGet(mat, base + i) else sum;
+        gf2TimesImmLoop(mat, base, vec >>> 1, i + 1, nextSum)
+    }
+
+def gf2TimesImm(mat: ImmArray Int32, base: Int, vec: Int32): Int32 =
+    gf2TimesImmLoop(mat, base, i32ToInt(vec) & crc32cU32Mask, 0, 0i32)
+
+// GF(2) 32x32 matrix-vector multiply over MutArray Int32 (table initialization only).
+def gf2TimesMutLoop(mat: MutArray Int32, base: Int, vec: Int, i: Int, sum: Int32): Int32 =
+    if (vec == 0 || i >= 32) sum
+    else {
+        let nextSum = if ((vec & 1) != 0) sum ^ arrayGet(mat, base + i) else sum;
+        gf2TimesMutLoop(mat, base, vec >>> 1, i + 1, nextSum)
+    }
+
+def gf2SquareMut(dst: MutArray Int32, dstBase: Int, src: MutArray Int32, srcBase: Int, i: Int): Void =
+    if (i >= 32) ()
+    else {
+        let v = i32ToInt(arrayGet(src, srcBase + i)) & crc32cU32Mask;
+        arraySet(dst, dstBase + i, gf2TimesMutLoop(src, srcBase, v, 0, 0i32));
+        gf2SquareMut(dst, dstBase, src, srcBase, i + 1)
+    }
+
+def fillBitMatrix(arr: MutArray Int32, i: Int): Void =
+    if (i >= 32) ()
+    else {
+        let v = if (i == 0) crc32cPoly else (1 << (i - 1));
+        arraySet(arr, i, intToI32(v));
+        fillBitMatrix(arr, i + 1)
+    }
+
+def copyMatrix(dst: MutArray Int32, dstBase: Int, src: MutArray Int32, srcBase: Int, i: Int): Void =
+    if (i >= 32) ()
+    else {
+        arraySet(dst, dstBase + i, arrayGet(src, srcBase + i));
+        copyMatrix(dst, dstBase, src, srcBase, i + 1)
+    }
+
+def fillPowerMatrices(mats: MutArray Int32, k: Int): Void =
+    if (k >= 63) ()
+    else {
+        gf2SquareMut(mats, k * 32, mats, (k - 1) * 32, 0);
+        fillPowerMatrices(mats, k + 1)
+    }
+
+// Precompute M^(2^k bytes) for k = 0..62 (2016 Int32 entries = 8 KiB).
+def buildShiftMatrices(): ImmArray Int32 = {
+    let m1 = arrayNew(32, 0i32);
+    let m2 = arrayNew(32, 0i32);
+    fillBitMatrix(m1, 0);
+    // m2 = M_bit^2 (2 bits)
+    gf2SquareMut(m2, 0, m1, 0, 0);
+    // m1 = M_bit^4 (4 bits)
+    gf2SquareMut(m1, 0, m2, 0, 0);
+    // m2 = M_bit^8 (1 byte)
+    gf2SquareMut(m2, 0, m1, 0, 0);
+    let mats = arrayNew(2016, 0i32);
+    copyMatrix(mats, 0, m2, 0, 0);
+    fillPowerMatrices(mats, 1);
+    arrayFreeze(mats)
+}
+
+def shiftMatrices: ImmArray Int32 = buildShiftMatrices()
+
+// Precompute 4x256 byte-sliced shift table for shifting a 32-bit CRC state by 4096 bytes (2^12).
+def fillShift4kTable(dst: MutArray Int32, mats: ImmArray Int32, matBase: Int, lane: Int, b: Int): Void =
+    if (lane >= 4) ()
+    else if (b >= 256) fillShift4kTable(dst, mats, matBase, lane + 1, 0)
+    else {
+        let v = intToI32(b << (lane * 8));
+        arraySet(dst, lane * 256 + b, gf2TimesImm(mats, matBase, v));
+        fillShift4kTable(dst, mats, matBase, lane, b + 1)
+    }
+
+def buildShift4kTable(): ImmArray Int32 = {
+    let arr = arrayNew(1024, 0i32);
+    // 4096 = 2^12 -> matrix index 12 * 32 = 384.
+    fillShift4kTable(arr, shiftMatrices, 384, 0, 0);
+    arrayFreeze(arr)
+}
+
+def shift4kTable: ImmArray Int32 = buildShift4kTable()
+
+// ===========================================================================
+// Slicing-by-8 & 4-Way Parallel Hot Paths (Pure Self-TCO)
+// ===========================================================================
+
+// Shift a 32-bit CRC state by 4096 zero bytes using 4 table lookups.
+def fastShift4k(stbl: ImmArray Int32, c: Int32): Int32 = {
+    let v = i32ToInt(c);
+    (immArrayGet(stbl, v & 255) ^ immArrayGet(stbl, 256 + ((v >>> 8) & 255)))
+        ^ (immArrayGet(stbl, 512 + ((v >>> 16) & 255)) ^ immArrayGet(stbl, 768 + ((v >>> 24) & 255)))
+}
+
+// Balanced-XOR Slicing-by-8 step: high 4 bytes execute independently of `c`.
+def sb8Step(tbl: ImmArray Int32, w: Int, c: Int32): Int32 = {
+    let lo = w ^ i32ToInt(c);
+    let hiXor =
+        (immArrayGet(tbl, 768 + ((w >>> 32) & 255)) ^ immArrayGet(tbl, 512 + ((w >>> 40) & 255)))
+        ^ (immArrayGet(tbl, 256 + ((w >>> 48) & 255)) ^ immArrayGet(tbl, (w >>> 56) & 255));
+    let loXor =
+        (immArrayGet(tbl, 1792 + (lo & 255)) ^ immArrayGet(tbl, 1536 + ((lo >>> 8) & 255)))
+        ^ (immArrayGet(tbl, 1280 + ((lo >>> 16) & 255)) ^ immArrayGet(tbl, 1024 + ((lo >>> 24) & 255)));
+    loXor ^ hiXor
+}
+
+// --- std.bytes.Bytes loops ---
+
+def sb8BytesTail8(b: Bytes, tbl: ImmArray Int32, off: Int, end: Int, crc: Int32): Int32 =
+    if (off >= end) crc
+    else sb8BytesTail8(b, tbl, off + 8, end, sb8Step(tbl, bytesReadI64Le(b, off), crc))
+
+def sb8BytesTail1(b: Bytes, tbl: ImmArray Int32, off: Int, end: Int, crc: Int32): Int32 =
+    if (off >= end) crc
+    else {
+        let bv = bytesGet(b, off);
+        let nc = immArrayGet(tbl, (i32ToInt(crc) ^ bv) & 255) ^ (crc >>> 8);
+        sb8BytesTail1(b, tbl, off + 1, end, nc)
+    }
+
+def sb8Bytes4kInner(
+    b: Bytes,
+    tbl: ImmArray Int32,
+    p: Int,
+    limit: Int,
+    c0: Int32,
+    c1: Int32,
+    c2: Int32,
+    c3: Int32
+): (Int32, Int32, Int32, Int32) =
+    if (p >= limit) (c0, c1, c2, c3)
+    else {
+        let nc0 = sb8Step(tbl, bytesReadI64Le(b, p), c0);
+        let nc1 = sb8Step(tbl, bytesReadI64Le(b, p + 4096), c1);
+        let nc2 = sb8Step(tbl, bytesReadI64Le(b, p + 8192), c2);
+        let nc3 = sb8Step(tbl, bytesReadI64Le(b, p + 12288), c3);
+        sb8Bytes4kInner(b, tbl, p + 8, limit, nc0, nc1, nc2, nc3)
+    }
+
+def sb8Bytes4kLoop(
+    b: Bytes,
+    tbl: ImmArray Int32,
+    stbl: ImmArray Int32,
+    off: Int,
+    end: Int,
+    crc: Int32
+): Int32 =
+    if (!crc32cTableReady(immArrayLen(tbl), immArrayLen(stbl)) || off < 0 || end < off || end > bytesLen(b)) {
+        crc
+    } else if (!crc32cCanRun4Way(off, end)) {
+        let end8 = crc32cTail8End(off, end);
+        let c1 = sb8BytesTail8(b, tbl, off, end8, crc);
+        sb8BytesTail1(b, tbl, end8, end, c1)
+    } else {
+        let (limit, nextOff) = crc32cPartition4Way(off, end);
+        let (c0, c1, c2, c3) = sb8Bytes4kInner(b, tbl, off, limit, crc, 0i32, 0i32, 0i32);
+        let s01 = fastShift4k(stbl, c0) ^ c1;
+        let s012 = fastShift4k(stbl, s01) ^ c2;
+        let next = fastShift4k(stbl, s012) ^ c3;
+        sb8Bytes4kLoop(b, tbl, stbl, nextOff, end, next)
+    }
+
+// --- std.bytes.ImmBytes loops ---
+
+def sb8ImmTail8(b: ImmBytes, tbl: ImmArray Int32, off: Int, end: Int, crc: Int32): Int32 =
+    if (off >= end) crc
+    else sb8ImmTail8(b, tbl, off + 8, end, sb8Step(tbl, immBytesReadI64Le(b, off), crc))
+
+def sb8ImmTail1(b: ImmBytes, tbl: ImmArray Int32, off: Int, end: Int, crc: Int32): Int32 =
+    if (off >= end) crc
+    else {
+        let bv = immBytesGet(b, off);
+        let nc = immArrayGet(tbl, (i32ToInt(crc) ^ bv) & 255) ^ (crc >>> 8);
+        sb8ImmTail1(b, tbl, off + 1, end, nc)
+    }
+
+def sb8Imm4kInner(
+    b: ImmBytes,
+    tbl: ImmArray Int32,
+    p: Int,
+    limit: Int,
+    c0: Int32,
+    c1: Int32,
+    c2: Int32,
+    c3: Int32
+): (Int32, Int32, Int32, Int32) =
+    if (p >= limit) (c0, c1, c2, c3)
+    else {
+        let nc0 = sb8Step(tbl, immBytesReadI64Le(b, p), c0);
+        let nc1 = sb8Step(tbl, immBytesReadI64Le(b, p + 4096), c1);
+        let nc2 = sb8Step(tbl, immBytesReadI64Le(b, p + 8192), c2);
+        let nc3 = sb8Step(tbl, immBytesReadI64Le(b, p + 12288), c3);
+        sb8Imm4kInner(b, tbl, p + 8, limit, nc0, nc1, nc2, nc3)
+    }
+
+def sb8Imm4kLoop(
+    b: ImmBytes,
+    tbl: ImmArray Int32,
+    stbl: ImmArray Int32,
+    off: Int,
+    end: Int,
+    crc: Int32
+): Int32 =
+    if (!crc32cTableReady(immArrayLen(tbl), immArrayLen(stbl)) || off < 0 || end < off || end > immBytesLen(b)) {
+        crc
+    } else if (!crc32cCanRun4Way(off, end)) {
+        let end8 = crc32cTail8End(off, end);
+        let c1 = sb8ImmTail8(b, tbl, off, end8, crc);
+        sb8ImmTail1(b, tbl, end8, end, c1)
+    } else {
+        let (limit, nextOff) = crc32cPartition4Way(off, end);
+        let (c0, c1, c2, c3) = sb8Imm4kInner(b, tbl, off, limit, crc, 0i32, 0i32, 0i32);
+        let s01 = fastShift4k(stbl, c0) ^ c1;
+        let s012 = fastShift4k(stbl, s01) ^ c2;
+        let next = fastShift4k(stbl, s012) ^ c3;
+        sb8Imm4kLoop(b, tbl, stbl, nextOff, end, next)
+    }
+
+// --- Zero-allocation short-string loop ---
+
+def crc32cStringLoop(s: String, tbl: ImmArray Int32, off: Int, end: Int, crc: Int32): Int32 =
+    if (off >= end || immArrayLen(tbl) < 256) crc
+    else {
+        let bv = strByteAt(s, off) & 255;
+        let nc = immArrayGet(tbl, (i32ToInt(crc) ^ bv) & 255) ^ (crc >>> 8);
+        crc32cStringLoop(s, tbl, off + 1, end, nc)
+    }
+
+// --- Exact GF(2) CRC-32C Combine Loop ---
+
+def crc32cCombineLoop(mats: ImmArray Int32, remLen: Int, bitIdx: Int, acc: Int32): Int32 =
+    if (remLen <= 0 || bitIdx >= 63) acc
+    else {
+        let nextAcc =
+            if ((remLen & 1) != 0) gf2TimesImm(mats, crc32cCombineShiftBase(bitIdx), acc)
+            else acc;
+        let (nextRem, nextBit) = crc32cCombineBitStep(remLen, bitIdx);
+        crc32cCombineLoop(mats, nextRem, nextBit, nextAcc)
+    }
+
+// ===========================================================================
+// Public CRC-32C API
+// ===========================================================================
+
+/// Update a running CRC-32C (Castagnoli) checksum over slice `[off, off + len)` of `b`.
+/// Pass `0` as the initial `crc` for a fresh stream. Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cUpdateBytesSlice(crc: Int, b: Bytes, off: Int, len: Int): Int = {
+    let total = bytesLen(b);
+    let safeTotal = if (total < 0) 0 else total;
+    let (start, end) = crc32cClampSlice(safeTotal, off, len);
+    let st0 = crc32cInitState(crc);
+    let st1 = sb8Bytes4kLoop(b, sb8Table, shift4kTable, start, end, st0);
+    crc32cFinishU32(st1)
+}
+
+/// Update a running CRC-32C (Castagnoli) checksum with all bytes in `b`.
+/// Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cUpdateBytes(crc: Int, b: Bytes): Int =
+    crc32cUpdateBytesSlice(crc, b, 0, bytesLen(b))
+
+/// Compute the CRC-32C (Castagnoli) checksum of `b`.
+/// Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cBytes(b: Bytes): Int =
+    crc32cUpdateBytesSlice(0, b, 0, bytesLen(b))
+
+/// Update a running CRC-32C (Castagnoli) checksum over slice `[off, off + len)` of immutable `b`.
+/// Pass `0` as the initial `crc` for a fresh stream. Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cUpdateImmBytesSlice(crc: Int, b: ImmBytes, off: Int, len: Int): Int = {
+    let total = immBytesLen(b);
+    let safeTotal = if (total < 0) 0 else total;
+    let (start, end) = crc32cClampSlice(safeTotal, off, len);
+    let st0 = crc32cInitState(crc);
+    let st1 = sb8Imm4kLoop(b, sb8Table, shift4kTable, start, end, st0);
+    crc32cFinishU32(st1)
+}
+
+/// Update a running CRC-32C (Castagnoli) checksum with all bytes in immutable `b`.
+/// Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cUpdateImmBytes(crc: Int, b: ImmBytes): Int =
+    crc32cUpdateImmBytesSlice(crc, b, 0, immBytesLen(b))
+
+/// Compute the CRC-32C (Castagnoli) checksum of immutable `b`.
+/// Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cImmBytes(b: ImmBytes): Int =
+    crc32cUpdateImmBytesSlice(0, b, 0, immBytesLen(b))
+
+/// Compute the CRC-32C (Castagnoli) checksum of UTF-8 `String` `s`.
+/// Uses a zero-allocation byte loop for short strings (< 64 bytes) and 4-way Slicing-by-8 for longer inputs.
+/// Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cString(s: String): Int = {
+    let n = strLen(s);
+    if (n <= 0) 0
+    else if (n < 64) {
+        let st = crc32cStringLoop(s, sb8Table, 0, n, crc32cInitState(0));
+        crc32cFinishU32(st)
+    } else {
+        crc32cImmBytes(immBytesFromString(s))
+    }
+}
+
+/// Combine two CRC-32C checksums `crc1 = crc32c(A)` and `crc2 = crc32c(B)` where `len2 = len(B)`
+/// to obtain `crc32c(A || B)` in `O(log len2)` time using exact GF(2) matrix powers.
+/// Returns an unsigned 32-bit `Int` (`0..4294967295`).
+pub def crc32cCombine(crc1: Int, crc2: Int, len2: Int): Int =
+    if (len2 <= 0 || !crc32cCombineTableReady(immArrayLen(shiftMatrices))) {
+        crc32cMaskU32(crc1)
+    } else {
+        let shifted = crc32cCombineLoop(shiftMatrices, len2, 0, intToI32(crc32cMaskU32(crc1)));
+        crc32cCombineXor(shifted, crc2)
+    }

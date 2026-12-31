@@ -2,12 +2,14 @@
 
 use std.result.{Ok, Err}
 use std.str.{intToStr}
+use std.bytes.{immBytesFromString, immBytesSlice}
 use std.conc.{spawn, await}
 use sys.proc.{exit}
 use compress.{
     Bytes,
     bytesFromString, bytesEq,
     crc32, adler32,
+    crc32cImmBytes, crc32cString, crc32cCombine,
     deflate, inflate,
     zlibCompress, zlibDecompress,
     gzipCompress, gzipDecompress,
@@ -58,6 +60,14 @@ def main(): Void = {
     };
     check("crc32 Send task match", c == crc32(payload));
     check("adler32 Send task match", a == adler32(payload));
+
+    // Parallel CRC-32C across threads using Send-safe ImmBytes + GF(2) crc32cCombine.
+    let immPayload = immBytesFromString("123456789");
+    let tCrc1 = spawn(() -> crc32cImmBytes(immBytesSlice(immPayload, 0, 4)));
+    let tCrc2 = spawn(() -> crc32cImmBytes(immBytesSlice(immPayload, 4, 9)));
+    let combinedCrc32c = crc32cCombine(await(tCrc1), await(tCrc2), 5);
+    check("crc32c Send parallel split+combine", combinedCrc32c == 3808858755);
+    check("crc32c Send string match", combinedCrc32c == crc32cString("123456789"));
 
     let f = cellGet(failures);
     let p = cellGet(passed);

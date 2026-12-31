@@ -9,6 +9,17 @@ use std.vec.{Vec, vecWithCap, vecPush, vecLen, vecGetOr}
 use std.buf.{bufWithCap, bufPushByte, bufToString}
 use std.str.{intToStr}
 
+pub use compress.crc32c.{
+    crc32cBytes,
+    crc32cImmBytes,
+    crc32cUpdateBytes,
+    crc32cUpdateBytesSlice,
+    crc32cUpdateImmBytes,
+    crc32cUpdateImmBytesSlice,
+    crc32cString,
+    crc32cCombine,
+}
+
 // ===========================================================================
 // Error Types
 // ===========================================================================
@@ -2862,6 +2873,30 @@ verified def decompressGzipMember(input: Bytes, memberStart: Int, totalLen: Int)
         }
     }
 
+verified def gzipDecompressRest(input: Bytes, n: Int, acc: ByteBuf, startPos: Int): Result Bytes CompressError = {
+    let pos = cellNew(startPos);
+    let keepGoing = cellNew(true);
+    let errState = cellNew(Ok(()));
+    while (cellGet(pos) < n && cellGet(keepGoing)) {
+        match decompressGzipMember(input, cellGet(pos), n) {
+            Err(e) -> {
+                cellSet(errState, Err(e));
+                cellSet(keepGoing, false)
+            },
+            Ok((memberOut, np)) -> {
+                if (!byteBufTryPushBytes(acc, memberOut)) {
+                    cellSet(errState, Err(SizeMismatch(2147483647, -1)));
+                    cellSet(keepGoing, false)
+                } else {
+                    cellSet(pos, np)
+                }
+            },
+        }
+    };
+    let _ = cellGet(errState)?;
+    Ok(byteBufToBytes(acc))
+}
+
 /// Decompress and verify an RFC 1952 gzip stream (supports FEXTRA, FNAME, FCOMMENT,
 /// FHCRC, concatenated multi-member streams, and verifies CRC-32 + ISIZE).
 pub verified def gzipDecompress(input: Bytes): Result Bytes CompressError = {
@@ -2879,22 +2914,7 @@ pub verified def gzipDecompress(input: Bytes): Result Bytes CompressError = {
             if (!byteBufTryPushBytes(acc, firstOut)) {
                 Err(SizeMismatch(2147483647, -1))
             } else {
-                let pos = cellNew(nextPos);
-                let errState = cellNew(Ok(()));
-                while (cellGet(pos) < n && match cellGet(errState) { Ok(_) -> true, Err(_) -> false }) {
-                    match decompressGzipMember(input, cellGet(pos), n) {
-                        Err(e) -> cellSet(errState, Err(e)),
-                        Ok((memberOut, np)) -> {
-                            if (!byteBufTryPushBytes(acc, memberOut)) {
-                                cellSet(errState, Err(SizeMismatch(2147483647, -1)))
-                            } else {
-                                cellSet(pos, np)
-                            }
-                        },
-                    }
-                };
-                let _ = cellGet(errState)?;
-                Ok(byteBufToBytes(acc))
+                gzipDecompressRest(input, n, acc, nextPos)
             }
         }
     }
