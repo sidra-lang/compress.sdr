@@ -133,13 +133,13 @@ verified def iaBytesSlice(arr: ImmArray Int, n: Int, start: Int, len: Int): Byte
     let l = if (len < 0) 0 else if (len > avail) avail else len;
     let cap = if (l < 1) 1 else l;
     let out = arrayNew(cap, 0);
-    let i = cellNew(0);
-    while (cellGet(i) < l)
-        invariant cellGet(i) >= 0 && cellGet(i) <= l
+    for (idx = 0)
+        invariant idx >= 0 && idx <= l
     {
-        let idx = cellGet(i);
-        arraySet(out, idx, immArrayGet(arr, s + idx) & 255);
-        cellSet(i, idx + 1)
+        if (idx < l) {
+            arraySet(out, idx, immArrayGet(arr, s + idx) & 255);
+            continue(idx + 1)
+        } else ()
     };
     MkBytes(arrayFreeze(out), l)
 }
@@ -150,18 +150,14 @@ verified def iaBytesEq(arrA: ImmArray Int, lenA: Int, arrB: ImmArray Int, lenB: 
     if (la != lb) false
     else if (la <= 0) true
     else {
-        let i = cellNew(0);
-        let ok = cellNew(true);
-        while (cellGet(i) < la && cellGet(ok))
-            invariant cellGet(i) >= 0 && cellGet(i) <= la
+        for (idx = 0)
+            invariant idx >= 0 && idx <= la
         {
-            let idx = cellGet(i);
-            if ((immArrayGet(arrA, idx) & 255) != (immArrayGet(arrB, idx) & 255)) {
-                cellSet(ok, false)
-            } else ();
-            cellSet(i, idx + 1)
-        };
-        cellGet(ok)
+            if (idx < la) {
+                if ((immArrayGet(arrA, idx) & 255) != (immArrayGet(arrB, idx) & 255)) false
+                else continue(idx + 1)
+            } else true
+        }
     }
 }
 
@@ -173,21 +169,21 @@ verified def iaBytesConcat(arrA: ImmArray Int, lenA: Int, arrB: ImmArray Int, le
     let total = la + lb;
     let cap = if (total < 1) 1 else total;
     let out = arrayNew(cap, 0);
-    let i = cellNew(0);
-    while (cellGet(i) < la)
-        invariant cellGet(i) >= 0 && cellGet(i) <= la
+    for (idx = 0)
+        invariant idx >= 0 && idx <= la
     {
-        let idx = cellGet(i);
-        arraySet(out, idx, immArrayGet(arrA, idx) & 255);
-        cellSet(i, idx + 1)
+        if (idx < la) {
+            arraySet(out, idx, immArrayGet(arrA, idx) & 255);
+            continue(idx + 1)
+        } else ()
     };
-    let j = cellNew(0);
-    while (cellGet(j) < lb)
-        invariant cellGet(j) >= 0 && cellGet(j) <= lb
+    for (idx = 0)
+        invariant idx >= 0 && idx <= lb
     {
-        let idx = cellGet(j);
-        arraySet(out, la + idx, immArrayGet(arrB, idx) & 255);
-        cellSet(j, idx + 1)
+        if (idx < lb) {
+            arraySet(out, la + idx, immArrayGet(arrB, idx) & 255);
+            continue(idx + 1)
+        } else ()
     };
     MkBytes(arrayFreeze(out), total)
 }
@@ -195,41 +191,39 @@ verified def iaBytesConcat(arrA: ImmArray Int, lenA: Int, arrB: ImmArray Int, le
 verified def iaBytesToString(arr: ImmArray Int, n: Int): String = {
     let lim = iaEffectiveLen(arr, n);
     let out = bufWithCap(lim);
-    let i = cellNew(0);
-    while (cellGet(i) < lim)
-        invariant cellGet(i) >= 0 && cellGet(i) <= lim
+    for (idx = 0)
+        invariant idx >= 0 && idx <= lim
     {
-        let idx = cellGet(i);
-        bufPushByte(out, immArrayGet(arr, idx) & 255);
-        cellSet(i, idx + 1)
+        if (idx < lim) {
+            bufPushByte(out, immArrayGet(arr, idx) & 255);
+            continue(idx + 1)
+        } else ()
     };
     bufToString(out)
 }
 
 verified def iaBytesToList(arr: ImmArray Int, n: Int): List Int = {
     let lim = iaEffectiveLen(arr, n);
-    let acc = cellNew(Nil);
-    let i = cellNew(lim - 1);
-    while (cellGet(i) >= 0)
-        invariant cellGet(i) < lim
+    let initAcc: List Int = Nil;
+    for (idx = lim - 1, acc = initAcc)
+        invariant idx < lim
     {
-        let idx = cellGet(i);
-        cellSet(acc, Cons(immArrayGet(arr, idx) & 255, cellGet(acc)));
-        cellSet(i, idx - 1)
-    };
-    cellGet(acc)
+        if (idx >= 0) {
+            continue(idx - 1, Cons(immArrayGet(arr, idx) & 255, acc))
+        } else acc
+    }
 }
 
 verified def iaBytesToVec(arr: ImmArray Int, n: Int): Vec Int = {
     let lim = iaEffectiveLen(arr, n);
     let v = vecWithCap(if (lim < 1) 1 else lim);
-    let i = cellNew(0);
-    while (cellGet(i) < lim)
-        invariant cellGet(i) >= 0 && cellGet(i) <= lim
+    for (idx = 0)
+        invariant idx >= 0 && idx <= lim
     {
-        let idx = cellGet(i);
-        vecPush(v, immArrayGet(arr, idx) & 255);
-        cellSet(i, idx + 1)
+        if (idx < lim) {
+            vecPush(v, immArrayGet(arr, idx) & 255);
+            continue(idx + 1)
+        } else ()
     };
     v
 }
@@ -247,15 +241,15 @@ verified def iaBytesToHex(arr: ImmArray Int, n: Int): String = {
     let lim = iaEffectiveLen(arr, n);
     let cap = if (lim > 1073741823) 2147483647 else lim * 2;
     let out = bufWithCap(cap);
-    let i = cellNew(0);
-    while (cellGet(i) < lim)
-        invariant cellGet(i) >= 0 && cellGet(i) <= lim
+    for (idx = 0)
+        invariant idx >= 0 && idx <= lim
     {
-        let idx = cellGet(i);
-        let b = immArrayGet(arr, idx) & 255;
-        bufPushByte(out, hexLowerDigit((b >>> 4) & 15));
-        bufPushByte(out, hexLowerDigit(b & 15));
-        cellSet(i, idx + 1)
+        if (idx < lim) {
+            let b = immArrayGet(arr, idx) & 255;
+            bufPushByte(out, hexLowerDigit((b >>> 4) & 15));
+            bufPushByte(out, hexLowerDigit(b & 15));
+            continue(idx + 1)
+        } else ()
     };
     bufToString(out)
 }
@@ -268,13 +262,13 @@ verified def mutArrGrowCopy(oldArr: MutArray Int, curLen: Int, nc: Int): MutArra
     let grown = arrayNew(safeNc, 0);
     let lim0 = if (curLen < 0) 0 else if (curLen > arrayLen(oldArr)) arrayLen(oldArr) else curLen;
     let lim = if (lim0 > safeNc) safeNc else lim0;
-    let i = cellNew(0);
-    while (cellGet(i) < lim)
-        invariant cellGet(i) >= 0 && cellGet(i) <= lim
+    for (idx = 0)
+        invariant idx >= 0 && idx <= lim
     {
-        let idx = cellGet(i);
-        arraySet(grown, idx, arrayGet(oldArr, idx));
-        cellSet(i, idx + 1)
+        if (idx < lim) {
+            arraySet(grown, idx, arrayGet(oldArr, idx));
+            continue(idx + 1)
+        } else ()
     };
     grown
 }
@@ -312,13 +306,13 @@ verified def mutArrCopyFromImm(dst: MutArray Int, base: Int, src: ImmArray Int, 
     else {
         let lim0 = if (n > immArrayLen(src)) immArrayLen(src) else n;
         let lim = if (lim0 > arrayLen(dst) - base) arrayLen(dst) - base else lim0;
-        let i = cellNew(0);
-        while (cellGet(i) < lim)
-            invariant cellGet(i) >= 0 && cellGet(i) <= lim
+        for (idx = 0)
+            invariant idx >= 0 && idx <= lim
         {
-            let idx = cellGet(i);
-            arraySet(dst, base + idx, immArrayGet(src, idx) & 255);
-            cellSet(i, idx + 1)
+            if (idx < lim) {
+                arraySet(dst, base + idx, immArrayGet(src, idx) & 255);
+                continue(idx + 1)
+            } else ()
         };
         lim
     }
@@ -327,13 +321,13 @@ verified def mutArrToBytes(arr: MutArray Int, n: Int): Bytes = {
     let lim = if (n < 0) 0 else if (n > arrayLen(arr)) arrayLen(arr) else n;
     let cap = if (lim < 1) 1 else lim;
     let out = arrayNew(cap, 0);
-    let i = cellNew(0);
-    while (cellGet(i) < lim)
-        invariant cellGet(i) >= 0 && cellGet(i) <= lim
+    for (idx = 0)
+        invariant idx >= 0 && idx <= lim
     {
-        let idx = cellGet(i);
-        arraySet(out, idx, arrayGet(arr, idx) & 255);
-        cellSet(i, idx + 1)
+        if (idx < lim) {
+            arraySet(out, idx, arrayGet(arr, idx) & 255);
+            continue(idx + 1)
+        } else ()
     };
     MkBytes(arrayFreeze(out), lim)
 }
@@ -394,13 +388,13 @@ pub verified def bytesFromString(s: String): Bytes = {
     let n = strLen(s);
     let cap = if (n < 1) 1 else n;
     let arr = arrayNew(cap, 0);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant cellGet(i) >= 0 && cellGet(i) <= n
+    for (idx = 0)
+        invariant idx >= 0 && idx <= n
     {
-        let idx = cellGet(i);
-        arraySet(arr, idx, strByteAt(s, idx) & 255);
-        cellSet(i, idx + 1)
+        if (idx < n) {
+            arraySet(arr, idx, strByteAt(s, idx) & 255);
+            continue(idx + 1)
+        } else ()
     };
     MkBytes(arrayFreeze(arr), n)
 }
@@ -416,25 +410,18 @@ pub verified def bytesFromList(xs: List Int): Bytes = {
     let n = len(xs);
     let cap = if (n < 1) 1 else n;
     let arr = arrayNew(cap, 0);
-    let cur = cellNew(xs);
-    let hasMore = cellNew(match xs { Nil -> false, Cons(_, _) -> true });
-    let idx = cellNew(0);
-    while (cellGet(idx) < n && cellGet(hasMore))
-        invariant cellGet(idx) >= 0 && cellGet(idx) <= n
+    for (i = 0, cur = xs)
+        invariant i >= 0 && i <= n
     {
-        let i = cellGet(idx);
-        match cellGet(cur) {
-            Cons(b, rest) -> {
-                arraySet(arr, i, b & 255);
-                cellSet(cur, rest);
-                match rest {
-                    Nil -> cellSet(hasMore, false),
-                    Cons(_, _) -> (),
-                }
-            },
-            Nil -> cellSet(hasMore, false),
-        };
-        cellSet(idx, i + 1)
+        if (i < n) {
+            match cur {
+                Cons(b, rest) -> {
+                    arraySet(arr, i, b & 255);
+                    continue(i + 1, rest)
+                },
+                Nil -> (),
+            }
+        } else ()
     };
     MkBytes(arrayFreeze(arr), n)
 }
@@ -450,13 +437,13 @@ pub verified def bytesFromVec(v: Vec Int): Bytes = {
     let n = if (n0 < 0) 0 else n0;
     let cap = if (n < 1) 1 else n;
     let arr = arrayNew(cap, 0);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant cellGet(i) >= 0 && cellGet(i) <= n
+    for (idx = 0)
+        invariant idx >= 0 && idx <= n
     {
-        let idx = cellGet(i);
-        arraySet(arr, idx, vecGetOr(v, idx, 0) & 255);
-        cellSet(i, idx + 1)
+        if (idx < n) {
+            arraySet(arr, idx, vecGetOr(v, idx, 0) & 255);
+            continue(idx + 1)
+        } else ()
     };
     MkBytes(arrayFreeze(arr), n)
 }
@@ -480,25 +467,20 @@ pub verified def bytesFromHex(hex: String): Result Bytes String = {
         let outLen = n / 2;
         let cap = if (outLen < 1) 1 else outLen;
         let arr = arrayNew(cap, 0);
-        let i = cellNew(0);
-        let hasErr = cellNew(false);
-        let errMsg = cellNew("");
-        while (cellGet(i) < outLen && !cellGet(hasErr))
-            invariant cellGet(i) >= 0 && cellGet(i) <= outLen
+        for (idx = 0)
+            invariant idx >= 0 && idx <= outLen
         {
-            let idx = cellGet(i);
-            let hi = hexNibble(strByteAt(hex, idx * 2));
-            let lo = hexNibble(strByteAt(hex, idx * 2 + 1));
-            if (hi < 0 || lo < 0) {
-                cellSet(hasErr, true);
-                cellSet(errMsg, "invalid hex character")
-            } else {
-                arraySet(arr, idx, (hi << 4) | lo)
-            };
-            cellSet(i, idx + 1)
-        };
-        if (cellGet(hasErr)) Err(cellGet(errMsg))
-        else Ok(MkBytes(arrayFreeze(arr), outLen))
+            if (idx < outLen) {
+                let hi = hexNibble(strByteAt(hex, idx * 2));
+                let lo = hexNibble(strByteAt(hex, idx * 2 + 1));
+                if (hi < 0 || lo < 0) {
+                    Err("invalid hex character")
+                } else {
+                    arraySet(arr, idx, (hi << 4) | lo);
+                    continue(idx + 1)
+                }
+            } else Ok(MkBytes(arrayFreeze(arr), outLen))
+        }
     }
 }
 
@@ -530,11 +512,10 @@ verified def byteBufEnsure(b: ByteBuf, needed: Int): Bool = match b {
             let target = curLen + needed;
             if (target > curCap || target > arrayLen(cellGet(arrCell))) {
                 let startCap = if (curCap < 32) 32 else if (curCap > 1073741823) 2147483647 else curCap * 2;
-                let newCap = cellNew(startCap);
-                while (cellGet(newCap) < target && cellGet(newCap) <= 1073741823) {
-                    cellSet(newCap, cellGet(newCap) * 2)
+                let newCap = for (c = startCap) {
+                    if (c < target && c <= 1073741823) continue(c * 2) else c
                 };
-                let nc = if (cellGet(newCap) < target) target else cellGet(newCap);
+                let nc = if (newCap < target) target else newCap;
                 let grown = mutArrGrowCopy(cellGet(arrCell), curLen, nc);
                 cellSet(arrCell, grown);
                 cellSet(capCell, nc);
@@ -674,24 +655,19 @@ def crc32Poly: Int32 = -306674912i32
 
 verified def buildCrc32Table(): ImmArray Int32 = {
     let tbl = arrayNew(256, 0i32);
-    let i = cellNew(0);
-    while (cellGet(i) < 256)
-        invariant cellGet(i) >= 0 && cellGet(i) <= 256
+    for (idx = 0)
+        invariant idx >= 0 && idx <= 256
     {
-        let idx = cellGet(i);
-        let c = cellNew(intToI32(idx));
-        let k = cellNew(0);
-        while (cellGet(k) < 8) {
-            let cur = cellGet(c);
-            if ((cur & 1i32) != 0i32) {
-                cellSet(c, crc32Poly ^ (cur >>> 1))
-            } else {
-                cellSet(c, cur >>> 1)
+        if (idx < 256) {
+            let c = for (k = 0, cur = intToI32(idx)) {
+                if (k < 8) {
+                    let next = if ((cur & 1i32) != 0i32) crc32Poly ^ (cur >>> 1) else cur >>> 1;
+                    continue(k + 1, next)
+                } else cur
             };
-            cellSet(k, cellGet(k) + 1)
-        };
-        arraySet(tbl, idx, cellGet(c));
-        cellSet(i, idx + 1)
+            arraySet(tbl, idx, c);
+            continue(idx + 1)
+        } else ()
     };
     arrayFreeze(tbl)
 }
@@ -712,19 +688,16 @@ verified def crc32UpdateSliceArr(
         let start = if (offset < 0) 0 else if (offset > total) total else offset;
         let avail = total - start;
         let count = if (len < 0) 0 else if (len > avail) avail else len;
-        let c = cellNew(intToI32(crc) ^ (-1i32));
-        let i = cellNew(0);
-        while (cellGet(i) < count)
-            invariant cellGet(i) >= 0 && cellGet(i) <= count
+        let finalC = for (idx = 0, cur = intToI32(crc) ^ (-1i32))
+            invariant idx >= 0 && idx <= count
         {
-            let idx = cellGet(i);
-            let b = intToI32(immArrayGet(srcArr, start + idx) & 255);
-            let cur = cellGet(c);
-            let entry = immArrayGet(tbl, i32ToInt((cur ^ b) & 255i32));
-            cellSet(c, entry ^ (cur >>> 8));
-            cellSet(i, idx + 1)
+            if (idx < count) {
+                let b = intToI32(immArrayGet(srcArr, start + idx) & 255);
+                let entry = immArrayGet(tbl, i32ToInt((cur ^ b) & 255i32));
+                continue(idx + 1, entry ^ (cur >>> 8))
+            } else cur
         };
-        i32ToInt(cellGet(c) ^ (-1i32)) & i64ToInt(4294967295)
+        i32ToInt(finalC ^ (-1i32)) & i64ToInt(4294967295)
     }
 }
 
@@ -768,29 +741,21 @@ pub verified def adler32UpdateSlice(adler: Int, bs: Bytes, offset: Int, len: Int
     let start = if (offset < 0) 0 else if (offset > total) total else offset;
     let avail = total - start;
     let count = if (len < 0) 0 else if (len > avail) avail else len;
-    let s1 = cellNew(adler & 65535);
-    let s2 = cellNew((adler >>> 16) & 65535);
-    let pos = cellNew(0);
-    while (cellGet(pos) < count) {
-        let p0 = cellGet(pos);
-        let rem = count - p0;
-        let chunk = if (rem < 2048) rem else 2048;
-        let endIdx = p0 + chunk;
-        let i = cellNew(p0);
-        let a = cellNew(cellGet(s1));
-        let b = cellNew(cellGet(s2));
-        while (cellGet(i) < endIdx) {
-            let idx = cellGet(i);
-            let nextA = cellGet(a) + bytesGet(bs, start + idx);
-            cellSet(a, nextA);
-            cellSet(b, cellGet(b) + nextA);
-            cellSet(i, idx + 1)
-        };
-        cellSet(s1, cellGet(a) % 65521);
-        cellSet(s2, cellGet(b) % 65521);
-        cellSet(pos, endIdx)
+    let (s1, s2) = for (pos = 0, s1 = adler & 65535, s2 = (adler >>> 16) & 65535) {
+        if (pos < count) {
+            let rem = count - pos;
+            let chunk = if (rem < 2048) rem else 2048;
+            let endIdx = pos + chunk;
+            let (a, b) = for (idx = pos, a = s1, b = s2) {
+                if (idx < endIdx) {
+                    let nextA = a + bytesGet(bs, start + idx);
+                    continue(idx + 1, nextA, b + nextA)
+                } else (a, b)
+            };
+            continue(endIdx, a % 65521, b % 65521)
+        } else (s1, s2)
     };
-    (cellGet(s2) << 16) | cellGet(s1)
+    (s2 << 16) | s1
 }
 
 /// Update a running Adler-32 checksum with all bytes in `bs`.
@@ -812,11 +777,11 @@ pub verified def adler32List(bs: List Int): Int =
 /// Format a 32-bit checksum `Int` as an 8-character lowercase hexadecimal string.
 pub verified def u32ToHex(v: Int): String = {
     let out = bufWithCap(8);
-    let shift = cellNew(28);
-    while (cellGet(shift) >= 0) {
-        let s = cellGet(shift);
-        bufPushByte(out, hexLowerDigit((v >>> s) & 15));
-        cellSet(shift, s - 4)
+    for (s = 28) {
+        if (s >= 0) {
+            bufPushByte(out, hexLowerDigit((v >>> s) & 15));
+            continue(s - 4)
+        } else ()
     };
     bufToString(out)
 }
@@ -840,25 +805,18 @@ pub verified def u32ToHex(v: Int): String = {
 verified def makeIntArray(xs: List Int): ImmArray Int = {
     let len = len(xs);
     let arr = arrayNew(if (len < 1) 1 else len, 0);
-    let cur = cellNew(xs);
-    let hasMore = cellNew(match xs { Nil -> false, Cons(_, _) -> true });
-    let idx = cellNew(0);
-    while (cellGet(idx) < len && cellGet(hasMore))
-        invariant cellGet(idx) >= 0 && cellGet(idx) <= len
+    for (i = 0, cur = xs)
+        invariant i >= 0 && i <= len
     {
-        let i = cellGet(idx);
-        match cellGet(cur) {
-            Cons(v, r) -> {
-                arraySet(arr, i, v);
-                cellSet(cur, r);
-                match r {
-                    Nil -> cellSet(hasMore, false),
-                    Cons(_, _) -> (),
-                }
-            },
-            Nil -> cellSet(hasMore, false),
-        };
-        cellSet(idx, i + 1)
+        if (i < len) {
+            match cur {
+                Cons(v, r) -> {
+                    arraySet(arr, i, v);
+                    continue(i + 1, r)
+                },
+                Nil -> (),
+            }
+        } else ()
     };
     arrayFreeze(arr)
 }
@@ -918,22 +876,21 @@ verified def brNew(input: Bytes, startOffset: Int, endOffset: Int): BitReader =
         brBits: cellNew(0),
     }
 
-verified def brEnsure(r: BitReader, n: Int): Bool = {
-    let ok = cellNew(true);
-    while (cellGet(r.brBits) < n && cellGet(ok)) {
-        let pos = cellGet(r.brPos);
-        if (pos >= r.brEnd) {
-            cellSet(ok, false)
-        } else {
-            let b = bytesGet(r.brData, pos);
-            let bc = cellGet(r.brBits);
-            cellSet(r.brBuf, cellGet(r.brBuf) | (b << bc));
-            cellSet(r.brPos, pos + 1);
-            cellSet(r.brBits, bc + 8)
-        }
-    };
-    cellGet(ok)
-}
+verified def brEnsure(r: BitReader, n: Int): Bool =
+    for () {
+        if (cellGet(r.brBits) < n) {
+            let pos = cellGet(r.brPos);
+            if (pos >= r.brEnd) false
+            else {
+                let b = bytesGet(r.brData, pos);
+                let bc = cellGet(r.brBits);
+                cellSet(r.brBuf, cellGet(r.brBuf) | (b << bc));
+                cellSet(r.brPos, pos + 1);
+                cellSet(r.brBits, bc + 8);
+                continue()
+            }
+        } else true
+    }
 
 verified def brReadBits(r: BitReader, n: Int): Result Int CompressError =
     if (n == 0) Ok(0)
@@ -994,81 +951,72 @@ verified def huffBuild(lengths: MutArray Int, numSyms: Int, allowEmptyOrSingle: 
     requires numSyms >= 0 && numSyms <= arrayLen(lengths)
 = {
     let counts = arrayNew(16, 0);
-    let maxBits = cellNew(0);
-    let totalUsed = cellNew(0);
-    let badLen = cellNew(false);
-    let i = cellNew(0);
-    while (cellGet(i) < numSyms && !cellGet(badLen))
-        invariant cellGet(i) >= 0 && cellGet(i) <= numSyms
-        invariant cellGet(maxBits) >= 0 && cellGet(maxBits) <= 15
-        invariant cellGet(totalUsed) >= 0
+    let (badLen, mb, tu) = for (idx = 0, curMb = 0, curTu = 0)
+        invariant idx >= 0 && idx <= numSyms
+        invariant curMb >= 0 && curMb <= 15
+        invariant curTu >= 0
     {
-        let idx = cellGet(i);
-        let l = arrayGet(lengths, idx);
-        let curMb = cellGet(maxBits);
-        let curTu = cellGet(totalUsed);
-        let isBad = (l < 0 || l > 15);
-        let isPos = (!isBad && l > 0);
-        if (isPos) {
-            arraySet(counts, l, arrayGet(counts, l) + 1)
-        } else ();
-        cellSet(badLen, isBad);
-        cellSet(maxBits, if (isPos && l > curMb) l else curMb);
-        cellSet(totalUsed, if (isPos && curTu < 2147483647) curTu + 1 else curTu);
-        cellSet(i, idx + 1)
+        if (idx < numSyms) {
+            let l = arrayGet(lengths, idx);
+            if (l < 0 || l > 15) {
+                (true, curMb, curTu)
+            } else if (l > 0) {
+                arraySet(counts, l, arrayGet(counts, l) + 1);
+                let nextMb = if (l > curMb) l else curMb;
+                let nextTu = if (curTu < 2147483647) curTu + 1 else curTu;
+                continue(idx + 1, nextMb, nextTu)
+            } else {
+                continue(idx + 1, curMb, curTu)
+            }
+        } else (false, curMb, curTu)
     };
-    let tu = cellGet(totalUsed);
-    let mb = cellGet(maxBits);
-    if (cellGet(badLen)) {
+    if (badLen) {
         Err(InvalidHuffmanTable("code length out of range 0..15"))
-    } else if (tu == 0 || mb < 1) {
+    } else if (tu == 0 || mb < 1 || mb > 15) {
         if (allowEmptyOrSingle) {
             Ok(MkHuffDecoder { hdCounts: arrayFreeze(counts), hdSyms: arrayFreeze(arrayNew(1, 0)), hdMaxBits: 0, hdEmpty: true })
         } else {
             Err(InvalidHuffmanTable("empty Huffman code table"))
         }
     } else {
-        let left = cellNew(1);
-        let b = cellNew(1);
-        let overSub = cellNew(false);
-        while (cellGet(b) <= mb && !cellGet(overSub))
-            invariant cellGet(b) >= 1 && cellGet(b) <= mb + 1
+        let (overSub, finalLeft) = for (bl = 1, curLeft = 1)
+            invariant bl >= 1 && bl <= mb + 1
         {
-            let bl = cellGet(b);
-            let nextLeft = (cellGet(left) << 1) - arrayGet(counts, bl);
-            cellSet(left, nextLeft);
-            if (nextLeft < 0) { cellSet(overSub, true) } else ();
-            cellSet(b, bl + 1)
+            if (bl <= mb) {
+                let nextLeft = (curLeft << 1) - arrayGet(counts, bl);
+                if (nextLeft < 0) (true, nextLeft)
+                else continue(bl + 1, nextLeft)
+            } else (false, curLeft)
         };
-        if (cellGet(overSub)) {
+        if (overSub) {
             Err(InvalidHuffmanTable("over-subscribed Huffman tree"))
-        } else if (cellGet(left) > 0 && !(allowEmptyOrSingle && tu == 1 && arrayGet(counts, 1) == 1)) {
+        } else if (finalLeft > 0 && !(allowEmptyOrSingle && tu == 1 && arrayGet(counts, 1) == 1)) {
             Err(InvalidHuffmanTable("incomplete Huffman tree"))
         } else {
             let offs = arrayNew(16, 0);
-            let k = cellNew(1);
-            while (cellGet(k) < mb)
-                invariant cellGet(k) >= 1 && cellGet(k) <= mb
+            for (kl = 1)
+                invariant kl >= 1 && kl <= mb
             {
-                let kl = cellGet(k);
-                arraySet(offs, kl + 1, arrayGet(offs, kl) + arrayGet(counts, kl));
-                cellSet(k, kl + 1)
+                if (kl < mb) {
+                    arraySet(offs, kl + 1, arrayGet(offs, kl) + arrayGet(counts, kl));
+                    continue(kl + 1)
+                } else ()
             };
             let syms = arrayNew(tu, 0);
-            let s = cellNew(0);
-            while (cellGet(s) < numSyms)
-                invariant cellGet(s) >= 0 && cellGet(s) <= numSyms
+            for (sym = 0)
+                invariant sym >= 0 && sym <= numSyms
             {
-                let sym = cellGet(s);
-                let l = arrayGet(lengths, sym);
-                if (l > 0 && l <= 15) {
-                    let pos = arrayGet(offs, l);
-                    if (pos >= 0 && pos < tu) {
-                        arraySet(syms, pos, sym);
-                        arraySet(offs, l, pos + 1)
-                    } else ()
-                } else ();
-                cellSet(s, sym + 1)
+                if (sym < numSyms) {
+                    let l = arrayGet(lengths, sym);
+                    if (l > 0 && l <= 15) {
+                        let pos = arrayGet(offs, l);
+                        if (pos >= 0 && pos < tu) {
+                            arraySet(syms, pos, sym);
+                            arraySet(offs, l, pos + 1)
+                        } else ()
+                    } else ();
+                    continue(sym + 1)
+                } else ()
             };
             Ok(MkHuffDecoder { hdCounts: arrayFreeze(counts), hdSyms: arrayFreeze(syms), hdMaxBits: mb, hdEmpty: false })
         }
@@ -1091,47 +1039,26 @@ verified def huffDecodeArr(
         if (maxB < 1) {
             Err(InvalidSymbol(-1))
         } else {
-            let code = cellNew(0);
-            let first = cellNew(0);
-            let index = cellNew(0);
-            let len = cellNew(1);
-            let result = cellNew(-1);
-            let errOpt = cellNew(0); // 0 = ok, 1 = eof, 2 = invalid symbol
-            while (cellGet(len) <= maxB && cellGet(result) < 0 && cellGet(errOpt) == 0)
-                invariant cellGet(len) >= 1 && cellGet(len) <= maxB + 1
+            for (l = 1, code = 0, first = 0, index = 0)
+                invariant l >= 1 && l <= maxB + 1
             {
-                let l = cellGet(len);
-                let bitRes = brReadBit(r);
-                let nextLen = match bitRes {
-                    Err(_) -> {
-                        cellSet(errOpt, 1);
-                        l
-                    },
-                    Ok(bit) -> {
-                        let c = (cellGet(code) << 1) | bit;
-                        cellSet(code, c);
-                        let cnt = immArrayGet(hdCounts, l);
-                        let f = cellGet(first);
-                        if (c - cnt < f) {
-                            let sidx = cellGet(index) + (c - f);
-                            if (sidx >= 0 && sidx < symsLen) {
-                                cellSet(result, immArrayGet(hdSyms, sidx))
+                if (l <= maxB) {
+                    match brReadBit(r) {
+                        Err(_) -> Err(UnexpectedEof),
+                        Ok(bit) -> {
+                            let c = (code << 1) | bit;
+                            let cnt = immArrayGet(hdCounts, l);
+                            if (c - cnt < first) {
+                                let sidx = index + (c - first);
+                                if (sidx >= 0 && sidx < symsLen) Ok(immArrayGet(hdSyms, sidx))
+                                else Err(InvalidSymbol(-1))
                             } else {
-                                cellSet(errOpt, 2)
-                            };
-                            l
-                        } else {
-                            cellSet(index, cellGet(index) + cnt);
-                            cellSet(first, (f + cnt) << 1);
-                            l + 1
-                        }
-                    },
-                };
-                cellSet(len, nextLen)
-            };
-            if (cellGet(errOpt) == 1) Err(UnexpectedEof)
-            else if (cellGet(errOpt) == 2 || cellGet(result) < 0) Err(InvalidSymbol(-1))
-            else Ok(cellGet(result))
+                                continue(l + 1, c, (first + cnt) << 1, index + cnt)
+                            }
+                        },
+                    }
+                } else Err(InvalidSymbol(-1))
+            }
         }
     }
 
@@ -1140,30 +1067,25 @@ verified def huffDecode(r: BitReader, dec: HuffDecoder): Result Int CompressErro
 
 verified def buildFixedLitLenDecoder(): HuffDecoder = {
     let lens = arrayNew(288, 0);
-    let i = cellNew(0);
-    while (cellGet(i) < 144)
-        invariant cellGet(i) >= 0 && cellGet(i) <= 144
+    for (i = 0)
+        invariant i >= 0 && i <= 144
     {
-        arraySet(lens, cellGet(i), 8);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 144) { arraySet(lens, i, 8); continue(i + 1) } else ()
     };
-    while (cellGet(i) < 256)
-        invariant cellGet(i) >= 144 && cellGet(i) <= 256
+    for (i = 144)
+        invariant i >= 144 && i <= 256
     {
-        arraySet(lens, cellGet(i), 9);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 256) { arraySet(lens, i, 9); continue(i + 1) } else ()
     };
-    while (cellGet(i) < 280)
-        invariant cellGet(i) >= 256 && cellGet(i) <= 280
+    for (i = 256)
+        invariant i >= 256 && i <= 280
     {
-        arraySet(lens, cellGet(i), 7);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 280) { arraySet(lens, i, 7); continue(i + 1) } else ()
     };
-    while (cellGet(i) < 288)
-        invariant cellGet(i) >= 280 && cellGet(i) <= 288
+    for (i = 280)
+        invariant i >= 280 && i <= 288
     {
-        arraySet(lens, cellGet(i), 8);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 288) { arraySet(lens, i, 8); continue(i + 1) } else ()
     };
     match huffBuild(lens, 288, false) {
         Ok(d) -> d,
@@ -1197,73 +1119,64 @@ verified def inflateStoredBlock(r: BitReader, out: ByteBuf): Result Void Compres
         if (len < 0 || len > r.brEnd - pos) {
             Err(UnexpectedEof)
         } else {
-            let overflow = cellNew(false);
-            let i = cellNew(0);
-            while (cellGet(i) < len && !cellGet(overflow)) {
-                let idx = cellGet(i);
-                if (!byteBufTryPush(out, bytesGet(r.brData, pos + idx))) {
-                    cellSet(overflow, true)
-                } else ();
-                cellSet(i, idx + 1)
-            };
-            if (cellGet(overflow)) {
-                Err(SizeMismatch(2147483647, -1))
-            } else {
-                cellSet(r.brPos, pos + len);
-                Ok(())
+            for (idx = 0) {
+                if (idx < len) {
+                    if (!byteBufTryPush(out, bytesGet(r.brData, pos + idx))) {
+                        Err(SizeMismatch(2147483647, -1))
+                    } else continue(idx + 1)
+                } else {
+                    cellSet(r.brPos, pos + len);
+                    Ok(())
+                }
             }
         }
     }
 }
 
-verified def inflateHuffmanBlock(r: BitReader, litDec: HuffDecoder, distDec: HuffDecoder, out: ByteBuf, streamBase: Int): Result Void CompressError = {
-    let done = cellNew(false);
-    let fail = cellNew(Ok(()));
-    while (!cellGet(done) && match cellGet(fail) { Ok(_) -> true, Err(_) -> false }) {
+verified def inflateHuffmanBlock(r: BitReader, litDec: HuffDecoder, distDec: HuffDecoder, out: ByteBuf, streamBase: Int): Result Void CompressError =
+    for () {
         match huffDecode(r, litDec) {
-            Err(e) -> cellSet(fail, Err(e)),
+            Err(e) -> Err(e),
             Ok(sym) ->
                 if (sym < 256) {
-                    if (!byteBufTryPush(out, sym)) {
-                        cellSet(fail, Err(SizeMismatch(2147483647, -1)))
-                    } else ()
+                    if (!byteBufTryPush(out, sym)) Err(SizeMismatch(2147483647, -1))
+                    else continue()
                 } else if (sym == 256) {
-                    cellSet(done, true)
+                    Ok(())
                 } else if (sym > 285) {
-                    cellSet(fail, Err(InvalidSymbol(sym)))
+                    Err(InvalidSymbol(sym))
                 } else {
                     let li = sym - 257;
                     let extraLenBits = immArrGetOr(lenExtraTable, li, 0);
                     match brReadBits(r, extraLenBits) {
-                        Err(e) -> cellSet(fail, Err(e)),
+                        Err(e) -> Err(e),
                         Ok(extraLen) -> {
                             let matchLen = immArrGetOr(lenBaseTable, li, 0) + extraLen;
                             match huffDecode(r, distDec) {
-                                Err(e) -> cellSet(fail, Err(e)),
+                                Err(e) -> Err(e),
                                 Ok(dsym) ->
                                     if (dsym < 0 || dsym > 29) {
-                                        cellSet(fail, Err(InvalidSymbol(dsym)))
+                                        Err(InvalidSymbol(dsym))
                                     } else {
                                         let extraDistBits = immArrGetOr(distExtraTable, dsym, 0);
                                         match brReadBits(r, extraDistBits) {
-                                            Err(e) -> cellSet(fail, Err(e)),
+                                            Err(e) -> Err(e),
                                             Ok(extraDist) -> {
                                                 let dist = immArrGetOr(distBaseTable, dsym, 0) + extraDist;
                                                 let outLen = byteBufLen(out);
                                                 let streamLen = if (outLen > streamBase) outLen - streamBase else 0;
                                                 if (dist <= 0 || dist > streamLen) {
-                                                    cellSet(fail, Err(DistanceOutOfBounds(dist, streamLen)))
+                                                    Err(DistanceOutOfBounds(dist, streamLen))
                                                 } else {
-                                                    let overflow = cellNew(false);
-                                                    let k = cellNew(0);
-                                                    while (cellGet(k) < matchLen && !cellGet(overflow)) {
-                                                        let curLen = byteBufLen(out);
-                                                        if (!byteBufTryPush(out, byteBufGet(out, curLen - dist))) {
-                                                            cellSet(overflow, true);
-                                                            cellSet(fail, Err(SizeMismatch(2147483647, -1)))
-                                                        } else ();
-                                                        cellSet(k, cellGet(k) + 1)
-                                                    }
+                                                    let copyOk = for (k = 0) {
+                                                        if (k < matchLen) {
+                                                            let curLen = byteBufLen(out);
+                                                            if (!byteBufTryPush(out, byteBufGet(out, curLen - dist))) false
+                                                            else continue(k + 1)
+                                                        } else true
+                                                    };
+                                                    if (!copyOk) Err(SizeMismatch(2147483647, -1))
+                                                    else continue()
                                                 }
                                             },
                                         }
@@ -1273,9 +1186,7 @@ verified def inflateHuffmanBlock(r: BitReader, litDec: HuffDecoder, distDec: Huf
                     }
                 },
         }
-    };
-    cellGet(fail)
-}
+    }
 
 verified def inflateDynamicBlock(r: BitReader, out: ByteBuf, streamBase: Int): Result Void CompressError = {
     let hlit = brReadBits(r, 5)? + 257;
@@ -1289,151 +1200,112 @@ verified def inflateDynamicBlock(r: BitReader, out: ByteBuf, streamBase: Int): R
         Err(InvalidHuffmanTable("HCLEN out of range"))
     } else {
         let clLens = arrayNew(19, 0);
-        let i = cellNew(0);
-        let hasErr1 = cellNew(false);
-        let errState = cellNew(Ok(()));
-        while (cellGet(i) < hclen && !cellGet(hasErr1))
-            invariant cellGet(i) >= 0 && cellGet(i) <= hclen
+        let _ = (for (idx = 0)
+            invariant idx >= 0 && idx <= hclen
         {
-            let idx = cellGet(i);
-            let brRes = brReadBits(r, 3);
-            let nextI = match brRes {
-                Err(e) -> {
-                    cellSet(hasErr1, true);
-                    cellSet(errState, Err(e));
-                    idx
-                },
-                Ok(v) -> {
-                    let slot = immArrGetOr(clOrderTable, idx, 0);
-                    if (slot >= 0 && slot < 19) {
-                        arraySet(clLens, slot, v)
-                    } else ();
-                    idx + 1
-                },
-            };
-            cellSet(i, nextI)
-        };
-        let _ = cellGet(errState)?;
+            if (idx < hclen) {
+                match brReadBits(r, 3) {
+                    Err(e) -> Err(e),
+                    Ok(v) -> {
+                        let slot = immArrGetOr(clOrderTable, idx, 0);
+                        if (slot >= 0 && slot < 19) {
+                            arraySet(clLens, slot, v)
+                        } else ();
+                        continue(idx + 1)
+                    },
+                }
+            } else Ok(())
+        })?;
         let clDec = huffBuild(clLens, 19, false)?;
 
         let totalLens = hlit + hdist;
         let allLens = arrayNew(totalLens, 0);
-        let idx = cellNew(0);
-        let hasErr2 = cellNew(false);
-        while (cellGet(idx) < totalLens && !cellGet(hasErr2))
-            invariant cellGet(idx) >= 0 && cellGet(idx) <= totalLens
+        let _ = (for (p = 0)
+            invariant p >= 0 && p <= totalLens
         {
-            let p = cellGet(idx);
-            let decRes = huffDecode(r, clDec);
-            let nextP = match decRes {
-                Err(e) -> {
-                    cellSet(hasErr2, true);
-                    cellSet(errState, Err(e));
-                    p
-                },
-                Ok(sym) ->
-                    if (sym < 16) {
-                        arraySet(allLens, p, sym);
-                        p + 1
-                    } else if (sym == 16) {
-                        if (p == 0) {
-                            cellSet(hasErr2, true);
-                            cellSet(errState, Err(InvalidHuffmanTable("repeat code 16 with no previous length")));
-                            p
-                        } else {
-                            match brReadBits(r, 2) {
-                                Err(e) -> {
-                                    cellSet(hasErr2, true);
-                                    cellSet(errState, Err(e));
-                                    p
-                                },
+            if (p < totalLens) {
+                match huffDecode(r, clDec) {
+                    Err(e) -> Err(e),
+                    Ok(sym) ->
+                        if (sym < 16) {
+                            arraySet(allLens, p, sym);
+                            continue(p + 1)
+                        } else if (sym == 16) {
+                            if (p == 0) {
+                                Err(InvalidHuffmanTable("repeat code 16 with no previous length"))
+                            } else {
+                                match brReadBits(r, 2) {
+                                    Err(e) -> Err(e),
+                                    Ok(rep) -> {
+                                        let count = rep + 3;
+                                        if (rep < 0 || rep > 3 || count > totalLens - p) {
+                                            Err(InvalidHuffmanTable("code length repeat overflows table"))
+                                        } else {
+                                            let prevVal = arrayGet(allLens, p - 1);
+                                            for (kk = 0)
+                                                invariant kk >= 0 && kk <= count
+                                            {
+                                                if (kk < count) {
+                                                    arraySet(allLens, p + kk, prevVal);
+                                                    continue(kk + 1)
+                                                } else ()
+                                            };
+                                            continue(p + count)
+                                        }
+                                    },
+                                }
+                            }
+                        } else if (sym == 17) {
+                            match brReadBits(r, 3) {
+                                Err(e) -> Err(e),
                                 Ok(rep) -> {
                                     let count = rep + 3;
-                                    if (rep < 0 || rep > 3 || count > totalLens - p) {
-                                        cellSet(hasErr2, true);
-                                        cellSet(errState, Err(InvalidHuffmanTable("code length repeat overflows table")));
-                                        p
+                                    if (rep < 0 || rep > 7 || count > totalLens - p) {
+                                        Err(InvalidHuffmanTable("zero repeat 17 overflows table"))
                                     } else {
-                                        let prevVal = arrayGet(allLens, p - 1);
-                                        let k = cellNew(0);
-                                        while (cellGet(k) < count)
-                                            invariant cellGet(k) >= 0 && cellGet(k) <= count
-                                        {
-                                            let kk = cellGet(k);
-                                            arraySet(allLens, p + kk, prevVal);
-                                            cellSet(k, kk + 1)
-                                        };
-                                        p + count
+                                        continue(p + count)
                                     }
                                 },
                             }
-                        }
-                    } else if (sym == 17) {
-                        match brReadBits(r, 3) {
-                            Err(e) -> {
-                                cellSet(hasErr2, true);
-                                cellSet(errState, Err(e));
-                                p
-                            },
-                            Ok(rep) -> {
-                                let count = rep + 3;
-                                if (rep < 0 || rep > 7 || count > totalLens - p) {
-                                    cellSet(hasErr2, true);
-                                    cellSet(errState, Err(InvalidHuffmanTable("zero repeat 17 overflows table")));
-                                    p
-                                } else {
-                                    p + count
-                                }
-                            },
-                        }
-                    } else if (sym == 18) {
-                        match brReadBits(r, 7) {
-                            Err(e) -> {
-                                cellSet(hasErr2, true);
-                                cellSet(errState, Err(e));
-                                p
-                            },
-                            Ok(rep) -> {
-                                let count = rep + 11;
-                                if (rep < 0 || rep > 127 || count > totalLens - p) {
-                                    cellSet(hasErr2, true);
-                                    cellSet(errState, Err(InvalidHuffmanTable("zero repeat 18 overflows table")));
-                                    p
-                                } else {
-                                    p + count
-                                }
-                            },
-                        }
-                    } else {
-                        cellSet(hasErr2, true);
-                        cellSet(errState, Err(InvalidSymbol(sym)));
-                        p
-                    },
-            };
-            cellSet(idx, nextP)
-        };
-        let _ = cellGet(errState)?;
+                        } else if (sym == 18) {
+                            match brReadBits(r, 7) {
+                                Err(e) -> Err(e),
+                                Ok(rep) -> {
+                                    let count = rep + 11;
+                                    if (rep < 0 || rep > 127 || count > totalLens - p) {
+                                        Err(InvalidHuffmanTable("zero repeat 18 overflows table"))
+                                    } else {
+                                        continue(p + count)
+                                    }
+                                },
+                            }
+                        } else {
+                            Err(InvalidSymbol(sym))
+                        },
+                }
+            } else Ok(())
+        })?;
 
         if (arrayGet(allLens, 256) == 0) {
             Err(InvalidHuffmanTable("end-of-block symbol 256 has zero code length"))
         } else {
             let litLens = arrayNew(hlit, 0);
-            let li = cellNew(0);
-            while (cellGet(li) < hlit)
-                invariant cellGet(li) >= 0 && cellGet(li) <= hlit
+            for (p = 0)
+                invariant p >= 0 && p <= hlit
             {
-                let p = cellGet(li);
-                arraySet(litLens, p, arrayGet(allLens, p));
-                cellSet(li, p + 1)
+                if (p < hlit) {
+                    arraySet(litLens, p, arrayGet(allLens, p));
+                    continue(p + 1)
+                } else ()
             };
             let distLens = arrayNew(hdist, 0);
-            let di = cellNew(0);
-            while (cellGet(di) < hdist)
-                invariant cellGet(di) >= 0 && cellGet(di) <= hdist
+            for (p = 0)
+                invariant p >= 0 && p <= hdist
             {
-                let p = cellGet(di);
-                arraySet(distLens, p, arrayGet(allLens, hlit + p));
-                cellSet(di, p + 1)
+                if (p < hdist) {
+                    arraySet(distLens, p, arrayGet(allLens, hlit + p));
+                    continue(p + 1)
+                } else ()
             };
             let litDec = huffBuild(litLens, hlit, true)?;
             let distDec = huffBuild(distLens, hdist, true)?;
@@ -1454,13 +1326,11 @@ pub verified def inflateAtInto(input: Bytes, startOffset: Int, endOffset: Int, o
         let r = brNew(input, s, e);
         let initLen = byteBufLen(out);
         let streamBase = if (initLen < 0) 0 else initLen;
-        let finished = cellNew(false);
-        let errState = cellNew(Ok(()));
-        while (!cellGet(finished) && match cellGet(errState) { Ok(_) -> true, Err(_) -> false }) {
+        let _ = (for () {
             match brReadBit(r) {
-                Err(err) -> cellSet(errState, Err(err)),
+                Err(err) -> Err(err),
                 Ok(bfinal) -> match brReadBits(r, 2) {
-                    Err(err) -> cellSet(errState, Err(err)),
+                    Err(err) -> Err(err),
                     Ok(btype) -> {
                         let stepRes =
                             if (btype == 0) inflateStoredBlock(r, out)
@@ -1468,14 +1338,13 @@ pub verified def inflateAtInto(input: Bytes, startOffset: Int, endOffset: Int, o
                             else if (btype == 2) inflateDynamicBlock(r, out, streamBase)
                             else Err(InvalidBlockType(btype));
                         match stepRes {
-                            Err(err) -> cellSet(errState, Err(err)),
-                            Ok(_) -> if (bfinal == 1) { cellSet(finished, true) } else (),
+                            Err(err) -> Err(err),
+                            Ok(_) -> if (bfinal == 1) Ok(()) else continue(),
                         }
                     },
                 },
             }
-        };
-        let _ = cellGet(errState)?;
+        })?;
         brAlignByte(r);
         Ok(cellGet(r.brPos))
     }
@@ -1536,16 +1405,16 @@ verified def bwWriteBits(w: BitWriter, val: Int, n: Int): Bool =
         let bc = cellGet(w.bwBits);
         cellSet(w.bwBuf, cellGet(w.bwBuf) | ((val & mask) << bc));
         cellSet(w.bwBits, bc + n);
-        let ok = cellNew(true);
-        while (cellGet(w.bwBits) >= 8 && cellGet(ok)) {
-            if (!byteBufTryPush(w.bwOut, cellGet(w.bwBuf) & 255)) {
-                cellSet(ok, false)
-            } else {
-                cellSet(w.bwBuf, cellGet(w.bwBuf) >>> 8);
-                cellSet(w.bwBits, cellGet(w.bwBits) - 8)
-            }
-        };
-        cellGet(ok)
+        for () {
+            if (cellGet(w.bwBits) >= 8) {
+                if (!byteBufTryPush(w.bwOut, cellGet(w.bwBuf) & 255)) false
+                else {
+                    cellSet(w.bwBuf, cellGet(w.bwBuf) >>> 8);
+                    cellSet(w.bwBits, cellGet(w.bwBits) - 8);
+                    continue()
+                }
+            } else true
+        }
     }
 
 verified def bwAlignByte(w: BitWriter): Bool =
@@ -1562,17 +1431,11 @@ verified def bwWriteU16LE(w: BitWriter, v: Int): Bool =
     if (!byteBufTryPush(w.bwOut, v & 255)) false
     else byteBufTryPush(w.bwOut, (v >>> 8) & 255)
 
-verified def reverseBits(code: Int, len: Int): Int = {
-    let res = cellNew(0);
-    let c = cellNew(code);
-    let i = cellNew(0);
-    while (cellGet(i) < len) {
-        cellSet(res, (cellGet(res) << 1) | (cellGet(c) & 1));
-        cellSet(c, cellGet(c) >>> 1);
-        cellSet(i, cellGet(i) + 1)
-    };
-    cellGet(res)
-}
+verified def reverseBits(code: Int, len: Int): Int =
+    for (i = 0, res = 0, c = code) {
+        if (i < len) continue(i + 1, (res << 1) | (c & 1), c >>> 1)
+        else res
+    }
 
 // ---------------------------------------------------------------------------
 // Canonical Huffman Code Generation (Length-Limited)
@@ -1582,75 +1445,66 @@ verified def assignCanonicalCodes(lengths: ImmArray Int, numSyms: Int): ImmArray
     let lenArr = immArrayLen(lengths);
     let n = if (numSyms < 0) 0 else if (numSyms > lenArr) lenArr else numSyms;
     let counts = arrayNew(16, 0);
-    let maxBits = cellNew(0);
-    let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant cellGet(i) >= 0 && cellGet(i) <= n
-        invariant cellGet(maxBits) >= 0 && cellGet(maxBits) <= 15
+    let mb = for (idx = 0, curMb = 0)
+        invariant idx >= 0 && idx <= n
+        invariant curMb >= 0 && curMb <= 15
     {
-        let idx = cellGet(i);
-        let l = immArrayGet(lengths, idx);
-        if (l > 0 && l <= 15) {
-            arraySet(counts, l, arrayGet(counts, l) + 1);
-            if (l > cellGet(maxBits)) { cellSet(maxBits, l) } else ()
-        } else ();
-        cellSet(i, idx + 1)
+        if (idx < n) {
+            let l = immArrayGet(lengths, idx);
+            if (l > 0 && l <= 15) {
+                arraySet(counts, l, arrayGet(counts, l) + 1);
+                continue(idx + 1, if (l > curMb) l else curMb)
+            } else continue(idx + 1, curMb)
+        } else curMb
     };
     let nextCode = arrayNew(16, 0);
-    let code = cellNew(0);
-    let b = cellNew(1);
-    let mb = cellGet(maxBits);
-    while (cellGet(b) <= mb)
-        invariant cellGet(b) >= 1 && cellGet(b) <= mb + 1
+    for (bl = 1, code = 0)
+        invariant bl >= 1 && bl <= mb + 1
     {
-        let bl = cellGet(b);
-        cellSet(code, (cellGet(code) + arrayGet(counts, bl - 1)) << 1);
-        arraySet(nextCode, bl, cellGet(code));
-        cellSet(b, bl + 1)
+        if (bl <= mb) {
+            let nextC = (code + arrayGet(counts, bl - 1)) << 1;
+            arraySet(nextCode, bl, nextC);
+            continue(bl + 1, nextC)
+        } else ()
     };
     let codes = arrayNew(n, 0);
-    let s = cellNew(0);
-    while (cellGet(s) < n)
-        invariant cellGet(s) >= 0 && cellGet(s) <= n
+    for (sym = 0)
+        invariant sym >= 0 && sym <= n
     {
-        let sym = cellGet(s);
-        let l = immArrayGet(lengths, sym);
-        if (l > 0 && l <= 15) {
-            let c = arrayGet(nextCode, l);
-            arraySet(codes, sym, reverseBits(c, l));
-            arraySet(nextCode, l, c + 1)
-        } else ();
-        cellSet(s, sym + 1)
+        if (sym < n) {
+            let l = immArrayGet(lengths, sym);
+            if (l > 0 && l <= 15) {
+                let c = arrayGet(nextCode, l);
+                arraySet(codes, sym, reverseBits(c, l));
+                arraySet(nextCode, l, c + 1)
+            } else ();
+            continue(sym + 1)
+        } else ()
     };
     arrayFreeze(codes)
 }
 
 verified def buildFixedLitLenLens(): ImmArray Int = {
     let lens = arrayNew(288, 0);
-    let i = cellNew(0);
-    while (cellGet(i) < 144)
-        invariant cellGet(i) >= 0 && cellGet(i) <= 144
+    for (i = 0)
+        invariant i >= 0 && i <= 144
     {
-        arraySet(lens, cellGet(i), 8);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 144) { arraySet(lens, i, 8); continue(i + 1) } else ()
     };
-    while (cellGet(i) < 256)
-        invariant cellGet(i) >= 144 && cellGet(i) <= 256
+    for (i = 144)
+        invariant i >= 144 && i <= 256
     {
-        arraySet(lens, cellGet(i), 9);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 256) { arraySet(lens, i, 9); continue(i + 1) } else ()
     };
-    while (cellGet(i) < 280)
-        invariant cellGet(i) >= 256 && cellGet(i) <= 280
+    for (i = 256)
+        invariant i >= 256 && i <= 280
     {
-        arraySet(lens, cellGet(i), 7);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 280) { arraySet(lens, i, 7); continue(i + 1) } else ()
     };
-    while (cellGet(i) < 288)
-        invariant cellGet(i) >= 280 && cellGet(i) <= 288
+    for (i = 280)
+        invariant i >= 280 && i <= 288
     {
-        arraySet(lens, cellGet(i), 8);
-        cellSet(i, cellGet(i) + 1)
+        if (i < 288) { arraySet(lens, i, 8); continue(i + 1) } else ()
     };
     arrayFreeze(lens)
 }
@@ -1668,21 +1522,17 @@ verified def buildCodeLengthsInto(freqs: MutArray Int, numSyms: Int, maxBits: In
     requires numSyms >= 0 && numSyms <= arrayLen(freqs) && numSyms <= arrayLen(lens) && maxBits >= 1 && maxBits <= 15
 = {
     let activeSyms = arrayNew(numSyms, 0);
-    let activeCount = cellNew(0);
-    let i = cellNew(0);
-    while (cellGet(i) < numSyms)
-        invariant cellGet(i) >= 0 && cellGet(i) <= numSyms
-        invariant cellGet(activeCount) >= 0 && cellGet(activeCount) <= cellGet(i)
+    let k = for (idx = 0, activeCount = 0)
+        invariant idx >= 0 && idx <= numSyms
+        invariant activeCount >= 0 && activeCount <= idx
     {
-        let idx = cellGet(i);
-        if (arrayGet(freqs, idx) > 0) {
-            let k = cellGet(activeCount);
-            arraySet(activeSyms, k, idx);
-            cellSet(activeCount, k + 1)
-        } else ();
-        cellSet(i, idx + 1)
+        if (idx < numSyms) {
+            if (arrayGet(freqs, idx) > 0) {
+                arraySet(activeSyms, activeCount, idx);
+                continue(idx + 1, activeCount + 1)
+            } else continue(idx + 1, activeCount)
+        } else activeCount
     };
-    let k = cellGet(activeCount);
     if (k == 0) ()
     else if (k == 1) {
         let s0 = arrayGet(activeSyms, 0);
@@ -1696,161 +1546,137 @@ verified def buildCodeLengthsInto(freqs: MutArray Int, numSyms: Int, maxBits: In
         let weight = arrayNew(maxNodes, 0);
         let parent = arrayNew(maxNodes, -1);
         let alive = arrayNew(maxNodes, 0);
-        let a = cellNew(0);
-        while (cellGet(a) < k)
-            invariant cellGet(a) >= 0 && cellGet(a) <= k
+        for (idx = 0)
+            invariant idx >= 0 && idx <= k
         {
-            let idx = cellGet(a);
-            let sym = arrayGet(activeSyms, idx);
-            if (sym >= 0 && sym < numSyms) {
-                arraySet(weight, idx, arrayGet(freqs, sym))
-            } else ();
-            arraySet(alive, idx, 1);
-            cellSet(a, idx + 1)
+            if (idx < k) {
+                let sym = arrayGet(activeSyms, idx);
+                if (sym >= 0 && sym < numSyms) {
+                    arraySet(weight, idx, arrayGet(freqs, sym))
+                } else ();
+                arraySet(alive, idx, 1);
+                continue(idx + 1)
+            } else ()
         };
-        let nextNode = cellNew(k);
-        let merges = cellNew(0);
-        while (cellGet(merges) < k - 1)
-            invariant cellGet(merges) >= 0 && cellGet(merges) <= k - 1
-            invariant cellGet(nextNode) == k + cellGet(merges) && cellGet(nextNode) < maxNodes
+        for (merges = 0)
+            invariant merges >= 0 && merges <= k - 1
         {
-            let curNodes = cellGet(nextNode);
-            let min1 = cellNew(-1);
-            let min2 = cellNew(-1);
-            let j = cellNew(0);
-            while (cellGet(j) < curNodes)
-                invariant cellGet(j) >= 0 && cellGet(j) <= curNodes
-                invariant cellGet(min1) == -1 || (cellGet(min1) >= 0 && cellGet(min1) < curNodes)
-                invariant cellGet(min2) == -1 || (cellGet(min2) >= 0 && cellGet(min2) < curNodes)
-            {
-                let idx = cellGet(j);
-                let m1 = cellGet(min1);
-                let m2 = cellGet(min2);
-                let isAlive = arrayGet(alive, idx) == 1;
-                let w = if (isAlive) arrayGet(weight, idx) else 0;
-                let take1 = isAlive && (m1 < 0 || w < arrayGet(weight, m1));
-                let take2 = isAlive && !take1 && (m2 < 0 || w < arrayGet(weight, m2));
-                cellSet(min1, if (take1) idx else m1);
-                cellSet(min2, if (take1) m1 else if (take2) idx else m2);
-                cellSet(j, idx + 1)
-            };
-            let n1 = cellGet(min1);
-            let n2 = cellGet(min2);
-            if (n1 >= 0 && n2 >= 0) {
-                arraySet(alive, n1, 0);
-                arraySet(alive, n2, 0);
-                arraySet(parent, n1, curNodes);
-                arraySet(parent, n2, curNodes);
-                arraySet(weight, curNodes, arrayGet(weight, n1) + arrayGet(weight, n2));
-                arraySet(alive, curNodes, 1)
-            } else ();
-            cellSet(nextNode, curNodes + 1);
-            cellSet(merges, cellGet(merges) + 1)
+            if (merges < k - 1) {
+                let curNodes = k + merges;
+                let (n1, n2) = for (idx = 0, m1 = -1, m2 = -1)
+                    invariant idx >= 0 && idx <= curNodes
+                    invariant m1 == -1 || (m1 >= 0 && m1 < curNodes)
+                    invariant m2 == -1 || (m2 >= 0 && m2 < curNodes)
+                {
+                    if (idx < curNodes) {
+                        let isAlive = arrayGet(alive, idx) == 1;
+                        let w = if (isAlive) arrayGet(weight, idx) else 0;
+                        let take1 = isAlive && (m1 < 0 || w < arrayGet(weight, m1));
+                        let take2 = isAlive && !take1 && (m2 < 0 || w < arrayGet(weight, m2));
+                        let nextM1 = if (take1) idx else m1;
+                        let nextM2 = if (take1) m1 else if (take2) idx else m2;
+                        continue(idx + 1, nextM1, nextM2)
+                    } else (m1, m2)
+                };
+                if (n1 >= 0 && n2 >= 0) {
+                    arraySet(alive, n1, 0);
+                    arraySet(alive, n2, 0);
+                    arraySet(parent, n1, curNodes);
+                    arraySet(parent, n2, curNodes);
+                    arraySet(weight, curNodes, arrayGet(weight, n1) + arrayGet(weight, n2));
+                    arraySet(alive, curNodes, 1)
+                } else ();
+                continue(merges + 1)
+            } else ()
         };
 
         // Compute leaf depths and clamp to maxBits.
         let target = 1 << maxBits;
-        let kraft = cellNew(0);
-        let leaf = cellNew(0);
-        while (cellGet(leaf) < k)
-            invariant cellGet(leaf) >= 0 && cellGet(leaf) <= k
+        let initKraft = for (idx = 0, kraft = 0)
+            invariant idx >= 0 && idx <= k
         {
-            let idx = cellGet(leaf);
-            let d = cellNew(0);
-            let cur = cellNew(idx);
-            let steps = cellNew(0);
-            while (cellGet(cur) >= 0 && cellGet(cur) < maxNodes && arrayGet(parent, cellGet(cur)) >= 0 && cellGet(steps) < maxNodes)
-                invariant cellGet(cur) >= -1 && cellGet(cur) < maxNodes
-                invariant cellGet(steps) >= 0 && cellGet(steps) <= maxNodes
-            {
-                let cNode = cellGet(cur);
-                let pNode = arrayGet(parent, cNode);
-                cellSet(d, cellGet(d) + 1);
-                cellSet(cur, if (pNode < 0 || pNode >= maxNodes) -1 else pNode);
-                cellSet(steps, cellGet(steps) + 1)
-            };
-            let rawDepth = cellGet(d);
-            let clamped = if (rawDepth > maxBits) maxBits else if (rawDepth < 1) 1 else rawDepth;
-            let sym = arrayGet(activeSyms, idx);
-            if (sym >= 0 && sym < numSyms) {
-                arraySet(lens, sym, clamped)
-            } else ();
-            cellSet(kraft, cellGet(kraft) + (1 << (maxBits - clamped)));
-            cellSet(leaf, idx + 1)
+            if (idx < k) {
+                let rawDepth = for (cNode = idx, d = 0, steps = 0)
+                    invariant cNode >= -1 && cNode < maxNodes
+                    invariant steps >= 0 && steps <= maxNodes
+                {
+                    if (cNode >= 0 && cNode < maxNodes && arrayGet(parent, cNode) >= 0 && steps < maxNodes) {
+                        let pNode = arrayGet(parent, cNode);
+                        let nextNode = if (pNode < 0 || pNode >= maxNodes) -1 else pNode;
+                        continue(nextNode, d + 1, steps + 1)
+                    } else d
+                };
+                let clamped = if (rawDepth > maxBits) maxBits else if (rawDepth < 1) 1 else rawDepth;
+                let sym = arrayGet(activeSyms, idx);
+                if (sym >= 0 && sym < numSyms) {
+                    arraySet(lens, sym, clamped)
+                } else ();
+                continue(idx + 1, kraft + (1 << (maxBits - clamped)))
+            } else kraft
         };
 
         // Fix over-subscribed Kraft sum by lengthening the deepest non-maxBits symbol.
-        while (cellGet(kraft) > target) {
-            let bestSym = cellNew(-1);
-            let bestLen = cellNew(0);
-            let bestFreq = cellNew(2147483647);
-            let m = cellNew(0);
-            while (cellGet(m) < k)
-                invariant cellGet(m) >= 0 && cellGet(m) <= k
-                invariant cellGet(bestSym) == -1 || (cellGet(bestSym) >= 0 && cellGet(bestSym) < numSyms)
-                invariant cellGet(bestLen) >= 0 && cellGet(bestLen) <= maxBits
-            {
-                let idx = cellGet(m);
-                let sym = arrayGet(activeSyms, idx);
-                let bsCur = cellGet(bestSym);
-                let blCur = cellGet(bestLen);
-                let bfCur = cellGet(bestFreq);
-                let symOk = sym >= 0 && sym < numSyms;
-                let l = if (symOk) arrayGet(lens, sym) else -1;
-                let lOk = l >= 0 && l < maxBits;
-                let f = if (symOk && lOk) arrayGet(freqs, sym) else 0;
-                let better = symOk && lOk && (l > blCur || (l == blCur && f < bfCur));
-                cellSet(bestSym, if (better) sym else bsCur);
-                cellSet(bestLen, if (better) l else blCur);
-                cellSet(bestFreq, if (better) f else bfCur);
-                cellSet(m, idx + 1)
-            };
-            let bs = cellGet(bestSym);
-            let bl = cellGet(bestLen);
-            if (bs < 0) {
-                cellSet(kraft, target)
-            } else {
-                arraySet(lens, bs, bl + 1);
-                cellSet(kraft, cellGet(kraft) - (1 << (maxBits - bl - 1)))
-            }
+        let afterOver = for (kraft = initKraft) {
+            if (kraft > target) {
+                let (bs, bl, _) = for (idx = 0, bsCur = -1, blCur = 0, bfCur = 2147483647)
+                    invariant idx >= 0 && idx <= k
+                    invariant bsCur == -1 || (bsCur >= 0 && bsCur < numSyms)
+                    invariant blCur >= 0 && blCur <= maxBits
+                {
+                    if (idx < k) {
+                        let sym = arrayGet(activeSyms, idx);
+                        let symOk = sym >= 0 && sym < numSyms;
+                        let l = if (symOk) arrayGet(lens, sym) else -1;
+                        let lOk = l >= 0 && l < maxBits;
+                        let f = if (symOk && lOk) arrayGet(freqs, sym) else 0;
+                        let better = symOk && lOk && (l > blCur || (l == blCur && f < bfCur));
+                        continue(
+                            idx + 1,
+                            if (better) sym else bsCur,
+                            if (better) l else blCur,
+                            if (better) f else bfCur
+                        )
+                    } else (bsCur, blCur, bfCur)
+                };
+                if (bs < 0) target
+                else {
+                    arraySet(lens, bs, bl + 1);
+                    continue(kraft - (1 << (maxBits - bl - 1)))
+                }
+            } else kraft
         };
 
         // Fix under-subscribed Kraft sum (if any) by shortening highest-freq fitting symbol.
-        while (cellGet(kraft) < target) {
-            let deficit = target - cellGet(kraft);
-            let bestSym = cellNew(-1);
-            let bestStep = cellNew(0);
-            let bestFreq = cellNew(-1);
-            let m = cellNew(0);
-            while (cellGet(m) < k)
-                invariant cellGet(m) >= 0 && cellGet(m) <= k
-                invariant cellGet(bestSym) == -1 || (cellGet(bestSym) >= 0 && cellGet(bestSym) < numSyms)
-            {
-                let idx = cellGet(m);
-                let sym = arrayGet(activeSyms, idx);
-                let bsCur = cellGet(bestSym);
-                let bStepCur = cellGet(bestStep);
-                let bFreqCur = cellGet(bestFreq);
-                let symOk = sym >= 0 && sym < numSyms;
-                let l = if (symOk) arrayGet(lens, sym) else 0;
-                let lOk = l > 1 && l <= maxBits;
-                let step = if (lOk) (1 << (maxBits - l)) else 0;
-                let stepOk = lOk && step <= deficit;
-                let f = if (symOk && stepOk) arrayGet(freqs, sym) else -1;
-                let better = symOk && stepOk && (step > bStepCur || (step == bStepCur && f > bFreqCur));
-                cellSet(bestSym, if (better) sym else bsCur);
-                cellSet(bestStep, if (better) step else bStepCur);
-                cellSet(bestFreq, if (better) f else bFreqCur);
-                cellSet(m, idx + 1)
-            };
-            let bs = cellGet(bestSym);
-            let step = cellGet(bestStep);
-            if (bs < 0 || step <= 0) {
-                cellSet(kraft, target)
-            } else {
-                arraySet(lens, bs, arrayGet(lens, bs) - 1);
-                cellSet(kraft, cellGet(kraft) + step)
-            }
+        for (kraft = afterOver) {
+            if (kraft < target) {
+                let deficit = target - kraft;
+                let (bs, step, _) = for (idx = 0, bsCur = -1, bStepCur = 0, bFreqCur = -1)
+                    invariant idx >= 0 && idx <= k
+                    invariant bsCur == -1 || (bsCur >= 0 && bsCur < numSyms)
+                {
+                    if (idx < k) {
+                        let sym = arrayGet(activeSyms, idx);
+                        let symOk = sym >= 0 && sym < numSyms;
+                        let l = if (symOk) arrayGet(lens, sym) else 0;
+                        let lOk = l > 1 && l <= maxBits;
+                        let st = if (lOk) (1 << (maxBits - l)) else 0;
+                        let stepOk = lOk && st <= deficit;
+                        let f = if (symOk && stepOk) arrayGet(freqs, sym) else -1;
+                        let better = symOk && stepOk && (st > bStepCur || (st == bStepCur && f > bFreqCur));
+                        continue(
+                            idx + 1,
+                            if (better) sym else bsCur,
+                            if (better) st else bStepCur,
+                            if (better) f else bFreqCur
+                        )
+                    } else (bsCur, bStepCur, bFreqCur)
+                };
+                if (bs < 0 || step <= 0) ()
+                else {
+                    arraySet(lens, bs, arrayGet(lens, bs) - 1);
+                    continue(kraft + step)
+                }
+            } else ()
         }
     }
 }
@@ -1861,21 +1687,16 @@ verified def buildCodeLengthsInto(freqs: MutArray Int, numSyms: Int, maxBits: In
 
 verified def lengthToCode(matchLen: Int): Int =
     if (matchLen == 258) 285
-    else {
-        let i = cellNew(0);
-        while (cellGet(i) < 28 && immArrGetOr(lenBaseTable, cellGet(i) + 1, 259) <= matchLen) {
-            cellSet(i, cellGet(i) + 1)
-        };
-        257 + cellGet(i)
+    else for (i = 0) {
+        if (i < 28 && immArrGetOr(lenBaseTable, i + 1, 259) <= matchLen) continue(i + 1)
+        else 257 + i
     }
 
-verified def distToCode(dist: Int): Int = {
-    let i = cellNew(0);
-    while (cellGet(i) < 29 && immArrGetOr(distBaseTable, cellGet(i) + 1, 32769) <= dist) {
-        cellSet(i, cellGet(i) + 1)
-    };
-    cellGet(i)
-}
+verified def distToCode(dist: Int): Int =
+    for (i = 0) {
+        if (i < 29 && immArrGetOr(distBaseTable, i + 1, 32769) <= dist) continue(i + 1)
+        else i
+    }
 
 // ---------------------------------------------------------------------------
 // Block Emission (Stored, Fixed Huffman, Dynamic Huffman)
@@ -1889,34 +1710,29 @@ verified def emitStoredBlocks(w: BitWriter, input: Bytes, startOffset: Int, len:
         else if (!bwWriteU16LE(w, 0)) false
         else bwWriteU16LE(w, 65535)
     } else {
-        let ok = cellNew(true);
-        let pos = cellNew(0);
-        while (cellGet(pos) < len && cellGet(ok)) {
-            let p = cellGet(pos);
-            let rem = len - p;
-            let chunk = if (rem > 65535) 65535 else rem;
-            let lastChunk = (p + chunk == len);
-            let hdrOk =
-                bwWriteBits(w, if (isFinal && lastChunk) 1 else 0, 1)
-                && bwWriteBits(w, 0, 2)
-                && bwAlignByte(w)
-                && bwWriteU16LE(w, chunk)
-                && bwWriteU16LE(w, chunk ^ 65535);
-            if (!hdrOk) {
-                cellSet(ok, false)
-            } else {
-                let i = cellNew(0);
-                while (cellGet(i) < chunk && cellGet(ok)) {
-                    let idx = cellGet(i);
-                    if (!byteBufTryPush(w.bwOut, bytesGet(input, startOffset + p + idx))) {
-                        cellSet(ok, false)
-                    } else ();
-                    cellSet(i, idx + 1)
-                };
-                cellSet(pos, p + chunk)
-            }
-        };
-        cellGet(ok)
+        for (p = 0) {
+            if (p < len) {
+                let rem = len - p;
+                let chunk = if (rem > 65535) 65535 else rem;
+                let lastChunk = (p + chunk == len);
+                let hdrOk =
+                    bwWriteBits(w, if (isFinal && lastChunk) 1 else 0, 1)
+                    && bwWriteBits(w, 0, 2)
+                    && bwAlignByte(w)
+                    && bwWriteU16LE(w, chunk)
+                    && bwWriteU16LE(w, chunk ^ 65535);
+                if (!hdrOk) false
+                else {
+                    let chunkOk = for (idx = 0) {
+                        if (idx < chunk) {
+                            if (!byteBufTryPush(w.bwOut, bytesGet(input, startOffset + p + idx))) false
+                            else continue(idx + 1)
+                        } else true
+                    };
+                    if (!chunkOk) false else continue(p + chunk)
+                }
+            } else true
+        }
     }
 
 // 2-level 32K paged array (64 x 512 Int chunks, each 2048 bytes <= 4088-byte GC small-object limit)
@@ -1927,13 +1743,13 @@ data Paged32k {
 
 verified def paged32kNew(initVal: Int): Paged32k = {
     let chunks = arrayNew(64, arrayNew(1, initVal));
-    let i = cellNew(0);
-    while (cellGet(i) < 64)
-        invariant cellGet(i) >= 0 && cellGet(i) <= 64
+    for (idx = 0)
+        invariant idx >= 0 && idx <= 64
     {
-        let idx = cellGet(i);
-        arraySet(chunks, idx, arrayNew(512, initVal));
-        cellSet(i, idx + 1)
+        if (idx < 64) {
+            arraySet(chunks, idx, arrayNew(512, initVal));
+            continue(idx + 1)
+        } else ()
     };
     MkPaged32k(chunks)
 }
@@ -1976,79 +1792,53 @@ verified def emitTokensWithTables(
 ): Bool =
     if (immArrayLen(litCodes) < 286 || immArrayLen(litLens) < 286 || immArrayLen(distCodes) < 30 || immArrayLen(distLens) < 30) false
     else {
-        let ok = cellNew(true);
-        let i = cellNew(0);
-        while (cellGet(i) < tokCount && cellGet(ok)) {
-            let idx = cellGet(i);
-            let d = paged32kGet(tokDist, idx);
-            let ll = paged32kGet(tokLitLen, idx);
-            if (d == 0) {
-                if (ll >= 0 && ll < 286) {
-                    if (!bwWriteBits(w, immArrayGet(litCodes, ll), immArrayGet(litLens, ll))) {
-                        cellSet(ok, false)
-                    } else ()
-                } else ()
-            } else {
-                let lcode = lengthToCode(ll);
-                let li = lcode - 257;
-                if (lcode >= 257 && lcode < 286) {
-                    if (!bwWriteBits(w, immArrayGet(litCodes, lcode), immArrayGet(litLens, lcode))) {
-                        cellSet(ok, false)
-                    } else ()
-                } else ();
-                let lextra = immArrGetOr(lenExtraTable, li, 0);
-                if (lextra > 0 && cellGet(ok)) {
-                    if (!bwWriteBits(w, ll - immArrGetOr(lenBaseTable, li, 0), lextra)) {
-                        cellSet(ok, false)
-                    } else ()
-                } else ();
-                let dcode = distToCode(d);
-                if (dcode >= 0 && dcode < 30 && cellGet(ok)) {
-                    if (!bwWriteBits(w, immArrayGet(distCodes, dcode), immArrayGet(distLens, dcode))) {
-                        cellSet(ok, false)
-                    } else ()
-                } else ();
-                let dextra = immArrGetOr(distExtraTable, dcode, 0);
-                if (dextra > 0 && cellGet(ok)) {
-                    if (!bwWriteBits(w, d - immArrGetOr(distBaseTable, dcode, 0), dextra)) {
-                        cellSet(ok, false)
-                    } else ()
-                } else ()
-            };
-            cellSet(i, idx + 1)
-        };
-        // Emit End-Of-Block (256)
-        if (cellGet(ok)) bwWriteBits(w, immArrayGet(litCodes, 256), immArrayGet(litLens, 256)) else false
+        for (idx = 0) {
+            if (idx < tokCount) {
+                let d = paged32kGet(tokDist, idx);
+                let ll = paged32kGet(tokLitLen, idx);
+                if (d == 0) {
+                    let okLit = if (ll >= 0 && ll < 286) bwWriteBits(w, immArrayGet(litCodes, ll), immArrayGet(litLens, ll)) else true;
+                    if (!okLit) false else continue(idx + 1)
+                } else {
+                    let lcode = lengthToCode(ll);
+                    let li = lcode - 257;
+                    let ok1 = if (lcode >= 257 && lcode < 286) bwWriteBits(w, immArrayGet(litCodes, lcode), immArrayGet(litLens, lcode)) else true;
+                    let lextra = immArrGetOr(lenExtraTable, li, 0);
+                    let ok2 = if (ok1 && lextra > 0) bwWriteBits(w, ll - immArrGetOr(lenBaseTable, li, 0), lextra) else ok1;
+                    let dcode = distToCode(d);
+                    let ok3 = if (ok2 && dcode >= 0 && dcode < 30) bwWriteBits(w, immArrayGet(distCodes, dcode), immArrayGet(distLens, dcode)) else ok2;
+                    let dextra = immArrGetOr(distExtraTable, dcode, 0);
+                    let ok4 = if (ok3 && dextra > 0) bwWriteBits(w, d - immArrGetOr(distBaseTable, dcode, 0), dextra) else ok3;
+                    if (!ok4) false else continue(idx + 1)
+                }
+            } else bwWriteBits(w, immArrayGet(litCodes, 256), immArrayGet(litLens, 256))
+        }
     }
 
 verified def computeFixedBlockBits(litFreqs: MutArray Int, distFreqs: MutArray Int): Int
     requires arrayLen(litFreqs) >= 286 && arrayLen(distFreqs) >= 30
 = {
-    let bits = cellNew(3); // BFINAL + BTYPE
-    let i = cellNew(0);
-    while (cellGet(i) < 286)
-        invariant cellGet(i) >= 0 && cellGet(i) <= 286
+    let bits1 = for (sym = 0, bits = 3)
+        invariant sym >= 0 && sym <= 286
     {
-        let sym = cellGet(i);
-        let f = arrayGet(litFreqs, sym);
-        if (f > 0) {
-            let extra = if (sym >= 257) immArrGetOr(lenExtraTable, sym - 257, 0) else 0;
-            cellSet(bits, cellGet(bits) + f * (immArrGetOr(fixedLitLenLens, sym, 0) + extra))
-        } else ();
-        cellSet(i, sym + 1)
+        if (sym < 286) {
+            let f = arrayGet(litFreqs, sym);
+            let add = if (f > 0) {
+                let extra = if (sym >= 257) immArrGetOr(lenExtraTable, sym - 257, 0) else 0;
+                f * (immArrGetOr(fixedLitLenLens, sym, 0) + extra)
+            } else 0;
+            continue(sym + 1, bits + add)
+        } else bits
     };
-    let d = cellNew(0);
-    while (cellGet(d) < 30)
-        invariant cellGet(d) >= 0 && cellGet(d) <= 30
+    for (sym = 0, bits = bits1)
+        invariant sym >= 0 && sym <= 30
     {
-        let sym = cellGet(d);
-        let f = arrayGet(distFreqs, sym);
-        if (f > 0) {
-            cellSet(bits, cellGet(bits) + f * (5 + immArrGetOr(distExtraTable, sym, 0)))
-        } else ();
-        cellSet(d, sym + 1)
-    };
-    cellGet(bits)
+        if (sym < 30) {
+            let f = arrayGet(distFreqs, sym);
+            let add = if (f > 0) f * (5 + immArrGetOr(distExtraTable, sym, 0)) else 0;
+            continue(sym + 1, bits + add)
+        } else bits
+    }
 }
 
 verified def rleEmitZeroRun(
@@ -2062,37 +1852,32 @@ verified def rleEmitZeroRun(
     requires startOi >= 0 && startOi <= maxOut && totalRun >= 1 && totalRun <= maxOut - startOi
     requires maxOut <= arrayLen(rleSyms) && maxOut <= arrayLen(rleExtra) && arrayLen(clFreqs) >= 19
     ensures r -> r >= startOi && r <= startOi + totalRun
-= {
-    let outIdx = cellNew(startOi);
-    let rem = cellNew(totalRun);
-    while (cellGet(rem) > 0)
-        invariant cellGet(rem) >= 0 && cellGet(rem) <= totalRun
-        invariant cellGet(outIdx) >= startOi && cellGet(outIdx) <= startOi + totalRun - cellGet(rem)
+=
+    for (oi = startOi, r = totalRun)
+        invariant r >= 0 && r <= totalRun
+        invariant oi >= startOi && oi <= startOi + totalRun - r
     {
-        let r = cellGet(rem);
-        let oi = cellGet(outIdx);
-        let step = if (r >= 11) {
-            let take = if (r > 138) 138 else r;
-            arraySet(rleSyms, oi, 18);
-            arraySet(rleExtra, oi, take - 11);
-            arraySet(clFreqs, 18, arrayGet(clFreqs, 18) + 1);
-            take
-        } else if (r >= 3) {
-            arraySet(rleSyms, oi, 17);
-            arraySet(rleExtra, oi, r - 3);
-            arraySet(clFreqs, 17, arrayGet(clFreqs, 17) + 1);
-            r
-        } else {
-            arraySet(rleSyms, oi, 0);
-            arraySet(rleExtra, oi, 0);
-            arraySet(clFreqs, 0, arrayGet(clFreqs, 0) + 1);
-            1
-        };
-        cellSet(outIdx, oi + 1);
-        cellSet(rem, r - step)
-    };
-    cellGet(outIdx)
-}
+        if (r > 0) {
+            let step = if (r >= 11) {
+                let take = if (r > 138) 138 else r;
+                arraySet(rleSyms, oi, 18);
+                arraySet(rleExtra, oi, take - 11);
+                arraySet(clFreqs, 18, arrayGet(clFreqs, 18) + 1);
+                take
+            } else if (r >= 3) {
+                arraySet(rleSyms, oi, 17);
+                arraySet(rleExtra, oi, r - 3);
+                arraySet(clFreqs, 17, arrayGet(clFreqs, 17) + 1);
+                r
+            } else {
+                arraySet(rleSyms, oi, 0);
+                arraySet(rleExtra, oi, 0);
+                arraySet(clFreqs, 0, arrayGet(clFreqs, 0) + 1);
+                1
+            };
+            continue(oi + 1, r - step)
+        } else oi
+    }
 
 verified def rleEmitValRun(
     rleSyms: MutArray Int,
@@ -2112,32 +1897,28 @@ verified def rleEmitValRun(
     if (val >= 0 && val < 19) {
         arraySet(clFreqs, val, arrayGet(clFreqs, val) + 1)
     } else ();
-    let outIdx = cellNew(startOi + 1);
-    let rem = cellNew(totalRun - 1);
-    while (cellGet(rem) > 0)
-        invariant cellGet(rem) >= 0 && cellGet(rem) <= totalRun - 1
-        invariant cellGet(outIdx) >= startOi + 1 && cellGet(outIdx) <= startOi + totalRun - cellGet(rem)
+    for (oi = startOi + 1, r = totalRun - 1)
+        invariant r >= 0 && r <= totalRun - 1
+        invariant oi >= startOi + 1 && oi <= startOi + totalRun - r
     {
-        let r = cellGet(rem);
-        let oi = cellGet(outIdx);
-        let step = if (r >= 3) {
-            let take = if (r > 6) 6 else r;
-            arraySet(rleSyms, oi, 16);
-            arraySet(rleExtra, oi, take - 3);
-            arraySet(clFreqs, 16, arrayGet(clFreqs, 16) + 1);
-            take
-        } else {
-            arraySet(rleSyms, oi, val);
-            arraySet(rleExtra, oi, 0);
-            if (val >= 0 && val < 19) {
-                arraySet(clFreqs, val, arrayGet(clFreqs, val) + 1)
-            } else ();
-            1
-        };
-        cellSet(outIdx, oi + 1);
-        cellSet(rem, r - step)
-    };
-    cellGet(outIdx)
+        if (r > 0) {
+            let step = if (r >= 3) {
+                let take = if (r > 6) 6 else r;
+                arraySet(rleSyms, oi, 16);
+                arraySet(rleExtra, oi, take - 3);
+                arraySet(clFreqs, 16, arrayGet(clFreqs, 16) + 1);
+                take
+            } else {
+                arraySet(rleSyms, oi, val);
+                arraySet(rleExtra, oi, 0);
+                if (val >= 0 && val < 19) {
+                    arraySet(clFreqs, val, arrayGet(clFreqs, val) + 1)
+                } else ();
+                1
+            };
+            continue(oi + 1, r - step)
+        } else oi
+    }
 }
 
 // Run-length encode code lengths `allLens[0..count)` into `rleSyms` / `rleExtra` and populate `clFreqs[0..19)`.
@@ -2150,33 +1931,27 @@ verified def rleEncodeCodeLengths(
 ): Int
     requires count >= 0 && count <= arrayLen(allLens) && count <= arrayLen(rleSyms) && count <= arrayLen(rleExtra) && arrayLen(clFreqs) >= 19
     ensures r -> r >= 0 && r <= count
-= {
-    let outIdx = cellNew(0);
-    let i = cellNew(0);
-    while (cellGet(i) < count)
-        invariant cellGet(i) >= 0 && cellGet(i) <= count
-        invariant cellGet(outIdx) >= 0 && cellGet(outIdx) <= cellGet(i)
+=
+    for (p = 0, curOi = 0)
+        invariant p >= 0 && p <= count
+        invariant curOi >= 0 && curOi <= p
     {
-        let p = cellGet(i);
-        let val = arrayGet(allLens, p);
-        let run = cellNew(1);
-        while (cellGet(run) < count - p && arrayGet(allLens, p + cellGet(run)) == val)
-            invariant cellGet(run) >= 1 && cellGet(run) <= count - p
-        {
-            cellSet(run, cellGet(run) + 1)
-        };
-        let totalRun = cellGet(run);
-        let curOi = cellGet(outIdx);
-        let nextOi = if (val == 0) {
-            rleEmitZeroRun(rleSyms, rleExtra, clFreqs, curOi, totalRun, count)
-        } else {
-            rleEmitValRun(rleSyms, rleExtra, clFreqs, val, curOi, totalRun, count)
-        };
-        cellSet(outIdx, nextOi);
-        cellSet(i, p + totalRun)
-    };
-    cellGet(outIdx)
-}
+        if (p < count) {
+            let val = arrayGet(allLens, p);
+            let totalRun = for (run = 1)
+                invariant run >= 1 && run <= count - p
+            {
+                if (run < count - p && arrayGet(allLens, p + run) == val) continue(run + 1)
+                else run
+            };
+            let nextOi = if (val == 0) {
+                rleEmitZeroRun(rleSyms, rleExtra, clFreqs, curOi, totalRun, count)
+            } else {
+                rleEmitValRun(rleSyms, rleExtra, clFreqs, val, curOi, totalRun, count)
+            };
+            continue(p + totalRun, nextOi)
+        } else curOi
+    }
 
 verified def clOrdAt(idx: Int): Int
     ensures r -> r >= 0 && r < 19
@@ -2199,26 +1974,26 @@ verified def flushBlock(
     let litFreqs = arrayNew(286, 0);
     let distFreqs = arrayNew(30, 0);
     arraySet(litFreqs, 256, 1); // EOB
-    let ti = cellNew(0);
-    while (cellGet(ti) < tokCount) {
-        let idx = cellGet(ti);
-        let d = paged32kGet(tokDist, idx);
-        let ll = paged32kGet(tokLitLen, idx);
-        if (d == 0) {
-            if (ll >= 0 && ll < 286) {
-                arraySet(litFreqs, ll, arrayGet(litFreqs, ll) + 1)
-            } else ()
-        } else {
-            let lcode = lengthToCode(ll);
-            let dcode = distToCode(d);
-            if (lcode >= 0 && lcode < 286) {
-                arraySet(litFreqs, lcode, arrayGet(litFreqs, lcode) + 1)
-            } else ();
-            if (dcode >= 0 && dcode < 30) {
-                arraySet(distFreqs, dcode, arrayGet(distFreqs, dcode) + 1)
-            } else ()
-        };
-        cellSet(ti, idx + 1)
+    for (idx = 0) {
+        if (idx < tokCount) {
+            let d = paged32kGet(tokDist, idx);
+            let ll = paged32kGet(tokLitLen, idx);
+            if (d == 0) {
+                if (ll >= 0 && ll < 286) {
+                    arraySet(litFreqs, ll, arrayGet(litFreqs, ll) + 1)
+                } else ()
+            } else {
+                let lcode = lengthToCode(ll);
+                let dcode = distToCode(d);
+                if (lcode >= 0 && lcode < 286) {
+                    arraySet(litFreqs, lcode, arrayGet(litFreqs, lcode) + 1)
+                } else ();
+                if (dcode >= 0 && dcode < 30) {
+                    arraySet(distFreqs, dcode, arrayGet(distFreqs, dcode) + 1)
+                } else ()
+            };
+            continue(idx + 1)
+        } else ()
     };
 
     // Stored block cost (upper bound including alignment padding + 4-byte LEN/NLEN header)
@@ -2240,37 +2015,35 @@ verified def flushBlock(
         buildCodeLengthsInto(distFreqs, 30, 15, distLens);
 
         // Trim trailing zeros for HLIT (min 257) and HDIST (min 1)
-        let hlit = cellNew(286);
-        while (cellGet(hlit) > 257 && arrayGet(litLens, cellGet(hlit) - 1) == 0)
-            invariant cellGet(hlit) >= 257 && cellGet(hlit) <= 286
+        let hl = for (hlit = 286)
+            invariant hlit >= 257 && hlit <= 286
         {
-            cellSet(hlit, cellGet(hlit) - 1)
+            if (hlit > 257 && arrayGet(litLens, hlit - 1) == 0) continue(hlit - 1)
+            else hlit
         };
-        let hdist = cellNew(30);
-        while (cellGet(hdist) > 1 && arrayGet(distLens, cellGet(hdist) - 1) == 0)
-            invariant cellGet(hdist) >= 1 && cellGet(hdist) <= 30
+        let hd = for (hdist = 30)
+            invariant hdist >= 1 && hdist <= 30
         {
-            cellSet(hdist, cellGet(hdist) - 1)
+            if (hdist > 1 && arrayGet(distLens, hdist - 1) == 0) continue(hdist - 1)
+            else hdist
         };
-        let hl = cellGet(hlit);
-        let hd = cellGet(hdist);
 
         let allLens = arrayNew(hl + hd, 0);
-        let a = cellNew(0);
-        while (cellGet(a) < hl)
-            invariant cellGet(a) >= 0 && cellGet(a) <= hl
+        for (ai = 0)
+            invariant ai >= 0 && ai <= hl
         {
-            let ai = cellGet(a);
-            arraySet(allLens, ai, arrayGet(litLens, ai));
-            cellSet(a, ai + 1)
+            if (ai < hl) {
+                arraySet(allLens, ai, arrayGet(litLens, ai));
+                continue(ai + 1)
+            } else ()
         };
-        let b = cellNew(0);
-        while (cellGet(b) < hd)
-            invariant cellGet(b) >= 0 && cellGet(b) <= hd
+        for (bi = 0)
+            invariant bi >= 0 && bi <= hd
         {
-            let bi = cellGet(b);
-            arraySet(allLens, hl + bi, arrayGet(distLens, bi));
-            cellSet(b, bi + 1)
+            if (bi < hd) {
+                arraySet(allLens, hl + bi, arrayGet(distLens, bi));
+                continue(bi + 1)
+            } else ()
         };
 
         let rleSyms = arrayNew(hl + hd + 16, 0);
@@ -2281,15 +2054,14 @@ verified def flushBlock(
         buildCodeLengthsInto(clFreqs, 19, 7, clLens);
 
         // Ensure clLens has at least 2 symbols if single-symbol (so decoder's complete code-length tree check succeeds)
-        let clUsed = cellNew(0);
-        let ci = cellNew(0);
-        while (cellGet(ci) < 19)
-            invariant cellGet(ci) >= 0 && cellGet(ci) <= 19
+        let clUsed = for (ci = 0, used = 0)
+            invariant ci >= 0 && ci <= 19
         {
-            if (arrayGet(clLens, cellGet(ci)) > 0) { cellSet(clUsed, cellGet(clUsed) + 1) } else ();
-            cellSet(ci, cellGet(ci) + 1)
+            if (ci < 19) {
+                continue(ci + 1, if (arrayGet(clLens, ci) > 0) used + 1 else used)
+            } else used
         };
-        let dynValid = cellGet(clUsed) >= 2;
+        let dynValid = clUsed >= 2;
 
         if (!dynValid) {
             if (blockByteLen <= 65535 && storedBits < fixedBits) {
@@ -2300,55 +2072,46 @@ verified def flushBlock(
                 else emitTokensWithTables(w, tokLitLen, tokDist, tokCount, fixedLitLenCodes, fixedLitLenLens, fixedDistCodes, fixedDistLens)
             }
         } else {
-            let hclen = cellNew(19);
-            let stopHc = cellNew(false);
-            while (cellGet(hclen) > 4 && !cellGet(stopHc))
-                invariant cellGet(hclen) >= 4 && cellGet(hclen) <= 19
+            let hc = for (h = 19)
+                invariant h >= 4 && h <= 19
             {
-                let h = cellGet(hclen);
-                let isZ = arrayGet(clLens, clOrdAt(h - 1)) == 0;
-                cellSet(stopHc, !isZ);
-                cellSet(hclen, if (isZ) h - 1 else h)
+                if (h > 4 && arrayGet(clLens, clOrdAt(h - 1)) == 0) continue(h - 1)
+                else h
             };
-            let hc = cellGet(hclen);
 
             // Compute exact Dynamic Huffman block bit cost
-            let dynBits = cellNew(3 + 5 + 5 + 4 + hc * 3);
-            let ri = cellNew(0);
-            while (cellGet(ri) < rleLen)
-                invariant cellGet(ri) >= 0 && cellGet(ri) <= rleLen
+            let db1 = for (ri = 0, dynBits = 3 + 5 + 5 + 4 + hc * 3)
+                invariant ri >= 0 && ri <= rleLen
             {
-                let s = arrayGet(rleSyms, cellGet(ri));
-                let ex = if (s == 16) 2 else if (s == 17) 3 else if (s == 18) 7 else 0;
-                let clLen = if (s >= 0 && s < 19) arrayGet(clLens, s) else 0;
-                cellSet(dynBits, cellGet(dynBits) + clLen + ex);
-                cellSet(ri, cellGet(ri) + 1)
+                if (ri < rleLen) {
+                    let s = arrayGet(rleSyms, ri);
+                    let ex = if (s == 16) 2 else if (s == 17) 3 else if (s == 18) 7 else 0;
+                    let clLen = if (s >= 0 && s < 19) arrayGet(clLens, s) else 0;
+                    continue(ri + 1, dynBits + clLen + ex)
+                } else dynBits
             };
-            let li = cellNew(0);
-            while (cellGet(li) < 286)
-                invariant cellGet(li) >= 0 && cellGet(li) <= 286
+            let db2 = for (sym = 0, dynBits = db1)
+                invariant sym >= 0 && sym <= 286
             {
-                let sym = cellGet(li);
-                let f = arrayGet(litFreqs, sym);
-                if (f > 0) {
-                    let ex = if (sym >= 257) immArrGetOr(lenExtraTable, sym - 257, 0) else 0;
-                    cellSet(dynBits, cellGet(dynBits) + f * (arrayGet(litLens, sym) + ex))
-                } else ();
-                cellSet(li, sym + 1)
+                if (sym < 286) {
+                    let f = arrayGet(litFreqs, sym);
+                    let add = if (f > 0) {
+                        let ex = if (sym >= 257) immArrGetOr(lenExtraTable, sym - 257, 0) else 0;
+                        f * (arrayGet(litLens, sym) + ex)
+                    } else 0;
+                    continue(sym + 1, dynBits + add)
+                } else dynBits
             };
-            let di = cellNew(0);
-            while (cellGet(di) < 30)
-                invariant cellGet(di) >= 0 && cellGet(di) <= 30
+            let db = for (sym = 0, dynBits = db2)
+                invariant sym >= 0 && sym <= 30
             {
-                let sym = cellGet(di);
-                let f = arrayGet(distFreqs, sym);
-                if (f > 0) {
-                    cellSet(dynBits, cellGet(dynBits) + f * (arrayGet(distLens, sym) + immArrGetOr(distExtraTable, sym, 0)))
-                } else ();
-                cellSet(di, sym + 1)
+                if (sym < 30) {
+                    let f = arrayGet(distFreqs, sym);
+                    let add = if (f > 0) f * (arrayGet(distLens, sym) + immArrGetOr(distExtraTable, sym, 0)) else 0;
+                    continue(sym + 1, dynBits + add)
+                } else dynBits
             };
 
-            let db = cellGet(dynBits);
             if (blockByteLen <= 65535 && storedBits <= fixedBits && storedBits <= db) {
                 emitStoredBlocks(w, input, blockStart, blockByteLen, isFinal)
             } else if (fixedBits <= db) {
@@ -2371,36 +2134,31 @@ verified def flushBlock(
                     && bwWriteBits(w, hc - 4, 4);
                 if (!dynHdrOk) false
                 else {
-                    let ok = cellNew(true);
-                    let hi = cellNew(0);
-                    while (cellGet(hi) < hc && cellGet(ok))
-                        invariant cellGet(hi) >= 0 && cellGet(hi) <= hc
+                    let clOk = for (idx = 0)
+                        invariant idx >= 0 && idx <= hc
                     {
-                        let idx = cellGet(hi);
-                        let clSym = immArrGetOr(clOrderTable, idx, 0);
-                        if (!bwWriteBits(w, immArrGetOr(clLensImm, clSym, 0), 3)) {
-                            cellSet(ok, false)
-                        } else ();
-                        cellSet(hi, idx + 1)
+                        if (idx < hc) {
+                            let clSym = immArrGetOr(clOrderTable, idx, 0);
+                            if (!bwWriteBits(w, immArrGetOr(clLensImm, clSym, 0), 3)) false
+                            else continue(idx + 1)
+                        } else true
                     };
-                    let rj = cellNew(0);
-                    while (cellGet(rj) < rleLen && cellGet(ok))
-                        invariant cellGet(rj) >= 0 && cellGet(rj) <= rleLen
+                    let rleOk = if (!clOk) false else for (idx = 0)
+                        invariant idx >= 0 && idx <= rleLen
                     {
-                        let idx = cellGet(rj);
-                        let s = arrayGet(rleSyms, idx);
-                        if (!bwWriteBits(w, immArrGetOr(clCodes, s, 0), immArrGetOr(clLensImm, s, 0))) {
-                            cellSet(ok, false)
-                        } else if (s == 16) {
-                            if (!bwWriteBits(w, arrayGet(rleExtra, idx), 2)) cellSet(ok, false) else ()
-                        } else if (s == 17) {
-                            if (!bwWriteBits(w, arrayGet(rleExtra, idx), 3)) cellSet(ok, false) else ()
-                        } else if (s == 18) {
-                            if (!bwWriteBits(w, arrayGet(rleExtra, idx), 7)) cellSet(ok, false) else ()
-                        } else ();
-                        cellSet(rj, idx + 1)
+                        if (idx < rleLen) {
+                            let s = arrayGet(rleSyms, idx);
+                            if (!bwWriteBits(w, immArrGetOr(clCodes, s, 0), immArrGetOr(clLensImm, s, 0))) false
+                            else if (s == 16) {
+                                if (!bwWriteBits(w, arrayGet(rleExtra, idx), 2)) false else continue(idx + 1)
+                            } else if (s == 17) {
+                                if (!bwWriteBits(w, arrayGet(rleExtra, idx), 3)) false else continue(idx + 1)
+                            } else if (s == 18) {
+                                if (!bwWriteBits(w, arrayGet(rleExtra, idx), 7)) false else continue(idx + 1)
+                            } else continue(idx + 1)
+                        } else true
                     };
-                    if (!cellGet(ok)) false
+                    if (!rleOk) false
                     else emitTokensWithTables(w, tokLitLen, tokDist, tokCount, litCodes, litLensImm, distCodes, distLensImm)
                 }
             }
@@ -2431,40 +2189,32 @@ verified def findBestMatch(
     let maxLen = if (n - pos > 258) 258 else n - pos;
     if (maxLen < 3 || headPos < 0) (0, 0)
     else {
-        let bestLen = cellNew(2);
-        let bestDist = cellNew(0);
-        let cur = cellNew(headPos);
-        let steps = cellNew(0);
         let b0 = bytesGet(input, pos);
         let b1 = bytesGet(input, pos + 1);
         let b2 = bytesGet(input, pos + 2);
-        while (cellGet(cur) >= 0 && cellGet(steps) < maxChain && cellGet(bestLen) < niceLen) {
-            let cand = cellGet(cur);
-            let dist = pos - cand;
-            if (dist <= 0 || dist > 32768) {
-                cellSet(cur, -1)
-            } else {
-                let bl = cellGet(bestLen);
-                if (bytesGet(input, cand + bl) == bytesGet(input, pos + bl)
-                    && bytesGet(input, cand) == b0
-                    && bytesGet(input, cand + 1) == b1
-                    && bytesGet(input, cand + 2) == b2) {
-                    let m = cellNew(3);
-                    while (cellGet(m) < maxLen && bytesGet(input, cand + cellGet(m)) == bytesGet(input, pos + cellGet(m))) {
-                        cellSet(m, cellGet(m) + 1)
-                    };
-                    let ml = cellGet(m);
-                    if (ml > bl) {
-                        cellSet(bestLen, ml);
-                        cellSet(bestDist, dist)
-                    } else ()
-                } else ();
-                let nxt = paged32kGet(prev, cand & 32767);
-                if (nxt >= cand) { cellSet(cur, -1) } else { cellSet(cur, nxt) };
-                cellSet(steps, cellGet(steps) + 1)
-            }
+        let (finalLen, finalDist) = for (cand = headPos, steps = 0, bl = 2, bd = 0) {
+            if (cand >= 0 && steps < maxChain && bl < niceLen) {
+                let dist = pos - cand;
+                if (dist <= 0 || dist > 32768) (bl, bd)
+                else {
+                    let (nextBl, nextBd) =
+                        if (bytesGet(input, cand + bl) == bytesGet(input, pos + bl)
+                            && bytesGet(input, cand) == b0
+                            && bytesGet(input, cand + 1) == b1
+                            && bytesGet(input, cand + 2) == b2) {
+                            let ml = for (m = 3) {
+                                if (m < maxLen && bytesGet(input, cand + m) == bytesGet(input, pos + m)) continue(m + 1)
+                                else m
+                            };
+                            if (ml > bl) (ml, dist) else (bl, bd)
+                        } else (bl, bd);
+                    let nxt = paged32kGet(prev, cand & 32767);
+                    let nextCand = if (nxt >= cand) -1 else nxt;
+                    continue(nextCand, steps + 1, nextBl, nextBd)
+                }
+            } else (bl, bd)
         };
-        if (cellGet(bestLen) >= 3) (cellGet(bestLen), cellGet(bestDist)) else (0, 0)
+        if (finalLen >= 3) (finalLen, finalDist) else (0, 0)
     }
 }
 
@@ -2519,81 +2269,69 @@ pub verified def deflateLevel(input: Bytes, level: Int): Result Bytes CompressEr
             let maxToks = 32768;
             let tokLitLen = paged32kNew(0);
             let tokDist = paged32kNew(0);
-            let tokCount = cellNew(0);
-            let blockStart = cellNew(0);
 
-            let writeErr = cellNew(false);
-            let pos = cellNew(0);
-            while (cellGet(pos) < n && !cellGet(writeErr)) {
-                let p = cellGet(pos);
-                let (ml, md) =
-                    if (p + 2 < n) {
-                        let h = hash3(input, p);
-                        let prevHead = paged32kGet(head, h);
-                        paged32kSet(prev, p & 32767, prevHead);
-                        paged32kSet(head, h, p);
-                        findBestMatch(input, n, p, prevHead, prev, maxChain, niceLen)
-                    } else (0, 0);
+            let (writeErr, remTokCount, remBlockStart) = for (p = 0, tc = 0, bStart = 0) {
+                if (p < n) {
+                    let (ml, md) =
+                        if (p + 2 < n) {
+                            let h = hash3(input, p);
+                            let prevHead = paged32kGet(head, h);
+                            paged32kSet(prev, p & 32767, prevHead);
+                            paged32kSet(head, h, p);
+                            findBestMatch(input, n, p, prevHead, prev, maxChain, niceLen)
+                        } else (0, 0);
 
-                // Optional lazy match check at p + 1
-                let useLazy =
-                    if (ml >= 3 && ml < lazyMax && p + 3 < n) {
-                        let h1 = hash3(input, p + 1);
-                        let prevHead1 = paged32kGet(head, h1);
-                        let (ml2, _) = findBestMatch(input, n, p + 1, prevHead1, prev, maxChain / 2, niceLen);
-                        ml2 > ml + 1
-                    } else false;
+                    // Optional lazy match check at p + 1
+                    let useLazy =
+                        if (ml >= 3 && ml < lazyMax && p + 3 < n) {
+                            let h1 = hash3(input, p + 1);
+                            let prevHead1 = paged32kGet(head, h1);
+                            let (ml2, _) = findBestMatch(input, n, p + 1, prevHead1, prev, maxChain / 2, niceLen);
+                            ml2 > ml + 1
+                        } else false;
 
-                if (ml >= 3 && !useLazy) {
-                    let tc = cellGet(tokCount);
-                    paged32kSet(tokLitLen, tc, ml);
-                    paged32kSet(tokDist, tc, md);
-                    cellSet(tokCount, tc + 1);
-                    // Insert skipped positions into hash chain
-                    let k = cellNew(1);
-                    while (cellGet(k) < ml) {
-                        let kp = p + cellGet(k);
-                        if (kp + 2 < n) {
-                            let hk = hash3(input, kp);
-                            paged32kSet(prev, kp & 32767, paged32kGet(head, hk));
-                            paged32kSet(head, hk, kp)
-                        } else ();
-                        cellSet(k, cellGet(k) + 1)
-                    };
-                    cellSet(pos, p + ml)
-                } else {
-                    let tc = cellGet(tokCount);
-                    paged32kSet(tokLitLen, tc, bytesGet(input, p));
-                    paged32kSet(tokDist, tc, 0);
-                    cellSet(tokCount, tc + 1);
-                    cellSet(pos, p + 1)
-                };
-
-                if (cellGet(tokCount) >= maxToks) {
-                    let curPos = cellGet(pos);
-                    let isFin = (curPos >= n);
-                    let ok = flushBlock(
-                        w, input, cellGet(blockStart), curPos - cellGet(blockStart),
-                        tokLitLen, tokDist, cellGet(tokCount), useDynamic, isFin
-                    );
-                    if (!ok) {
-                        cellSet(writeErr, true)
+                    let (nextP, nextTc) = if (ml >= 3 && !useLazy) {
+                        paged32kSet(tokLitLen, tc, ml);
+                        paged32kSet(tokDist, tc, md);
+                        // Insert skipped positions into hash chain
+                        for (k = 1) {
+                            if (k < ml) {
+                                let kp = p + k;
+                                if (kp + 2 < n) {
+                                    let hk = hash3(input, kp);
+                                    paged32kSet(prev, kp & 32767, paged32kGet(head, hk));
+                                    paged32kSet(head, hk, kp)
+                                } else ();
+                                continue(k + 1)
+                            } else ()
+                        };
+                        (p + ml, tc + 1)
                     } else {
-                        cellSet(tokCount, 0);
-                        cellSet(blockStart, curPos)
-                    }
-                } else ()
+                        paged32kSet(tokLitLen, tc, bytesGet(input, p));
+                        paged32kSet(tokDist, tc, 0);
+                        (p + 1, tc + 1)
+                    };
+
+                    if (nextTc >= maxToks) {
+                        let isFin = (nextP >= n);
+                        let ok = flushBlock(
+                            w, input, bStart, nextP - bStart,
+                            tokLitLen, tokDist, nextTc, useDynamic, isFin
+                        );
+                        if (!ok) (true, nextTc, bStart)
+                        else continue(nextP, 0, nextP)
+                    } else continue(nextP, nextTc, bStart)
+                } else (false, tc, bStart)
             };
 
-            if (!cellGet(writeErr) && cellGet(tokCount) > 0) {
-                let ok = flushBlock(
-                    w, input, cellGet(blockStart), n - cellGet(blockStart),
-                    tokLitLen, tokDist, cellGet(tokCount), useDynamic, true
-                );
-                if (!ok) cellSet(writeErr, true) else ()
-            } else ();
+            let finalErr = if (!writeErr && remTokCount > 0) {
+                !flushBlock(
+                    w, input, remBlockStart, n - remBlockStart,
+                    tokLitLen, tokDist, remTokCount, useDynamic, true
+                )
+            } else writeErr;
 
-            if (cellGet(writeErr) || !bwAlignByte(w)) {
+            if (finalErr || !bwAlignByte(w)) {
                 Err(SizeMismatch(2147483647, -1))
             } else {
                 Ok(byteBufToBytes(w.bwOut))
@@ -2775,17 +2513,13 @@ pub verified def gzipCompressString(s: String): Bytes =
 pub verified def gzipCompressList(bs: List Int): List Int =
     bytesToList(gzipCompress(bytesFromList(bs)))
 
-verified def skipZeroTerminated(input: Bytes, start: Int, limit: Int): Result Int CompressError = {
-    let pos = cellNew(start);
-    let found = cellNew(false);
-    while (cellGet(pos) < limit && !cellGet(found)) {
-        if (bytesGet(input, cellGet(pos)) == 0) {
-            cellSet(found, true)
-        } else ();
-        cellSet(pos, cellGet(pos) + 1)
-    };
-    if (cellGet(found)) Ok(cellGet(pos)) else Err(UnexpectedEof)
-}
+verified def skipZeroTerminated(input: Bytes, start: Int, limit: Int): Result Int CompressError =
+    for (pos = start) {
+        if (pos < limit) {
+            if (bytesGet(input, pos) == 0) Ok(pos + 1)
+            else continue(pos + 1)
+        } else Err(UnexpectedEof)
+    }
 
 verified def decompressGzipMember(input: Bytes, memberStart: Int, totalLen: Int): Result (Bytes, Int) CompressError =
     if (memberStart + 18 > totalLen) {
@@ -2873,29 +2607,17 @@ verified def decompressGzipMember(input: Bytes, memberStart: Int, totalLen: Int)
         }
     }
 
-verified def gzipDecompressRest(input: Bytes, n: Int, acc: ByteBuf, startPos: Int): Result Bytes CompressError = {
-    let pos = cellNew(startPos);
-    let keepGoing = cellNew(true);
-    let errState = cellNew(Ok(()));
-    while (cellGet(pos) < n && cellGet(keepGoing)) {
-        match decompressGzipMember(input, cellGet(pos), n) {
-            Err(e) -> {
-                cellSet(errState, Err(e));
-                cellSet(keepGoing, false)
-            },
-            Ok((memberOut, np)) -> {
-                if (!byteBufTryPushBytes(acc, memberOut)) {
-                    cellSet(errState, Err(SizeMismatch(2147483647, -1)));
-                    cellSet(keepGoing, false)
-                } else {
-                    cellSet(pos, np)
-                }
-            },
-        }
-    };
-    let _ = cellGet(errState)?;
-    Ok(byteBufToBytes(acc))
-}
+verified def gzipDecompressRest(input: Bytes, n: Int, acc: ByteBuf, startPos: Int): Result Bytes CompressError =
+    for (pos = startPos) {
+        if (pos < n) {
+            match decompressGzipMember(input, pos, n) {
+                Err(e) -> Err(e),
+                Ok((memberOut, np)) ->
+                    if (!byteBufTryPushBytes(acc, memberOut)) Err(SizeMismatch(2147483647, -1))
+                    else continue(np),
+            }
+        } else Ok(byteBufToBytes(acc))
+    }
 
 /// Decompress and verify an RFC 1952 gzip stream (supports FEXTRA, FNAME, FCOMMENT,
 /// FHCRC, concatenated multi-member streams, and verifies CRC-32 + ISIZE).

@@ -97,13 +97,12 @@ def pyGzipFancyScript: String =
 
 def makePrngBytes(count: Int, seed: Int): Bytes = {
     let b = byteBufWithCap(count);
-    let st = cellNew(seed);
-    let i = cellNew(0);
-    while (cellGet(i) < count) {
-        let next = cellGet(st) * 1664525 + 1013904223;
-        cellSet(st, next);
-        byteBufPush(b, (next >>> 24) & 255);
-        cellSet(i, cellGet(i) + 1)
+    for (i = 0, st = seed) {
+        if (i < count) {
+            let next = st * 1664525 + 1013904223;
+            byteBufPush(b, (next >>> 24) & 255);
+            continue(i + 1, next)
+        } else ()
     };
     byteBufToBytes(b)
 }
@@ -111,24 +110,27 @@ def makePrngBytes(count: Int, seed: Int): Bytes = {
 def makeRepetitiveBytes(repeats: Int): Bytes = {
     let phrase = bytesFromString("Sidra pure deflate/zlib/gzip interop test 0123456789 ABCDEF! \n");
     let b = byteBufWithCap(bytesLen(phrase) * repeats);
-    let i = cellNew(0);
-    while (cellGet(i) < repeats) {
-        byteBufPushBytes(b, phrase);
-        cellSet(i, cellGet(i) + 1)
+    for (i = 0) {
+        if (i < repeats) {
+            byteBufPushBytes(b, phrase);
+            continue(i + 1)
+        } else ()
     };
     byteBufToBytes(b)
 }
 
 def makeAll256(repeats: Int): Bytes = {
     let b = byteBufWithCap(256 * repeats);
-    let r = cellNew(0);
-    while (cellGet(r) < repeats) {
-        let i = cellNew(0);
-        while (cellGet(i) < 256) {
-            byteBufPush(b, cellGet(i));
-            cellSet(i, cellGet(i) + 1)
-        };
-        cellSet(r, cellGet(r) + 1)
+    for (r = 0) {
+        if (r < repeats) {
+            for (i = 0) {
+                if (i < 256) {
+                    byteBufPush(b, i);
+                    continue(i + 1)
+                } else ()
+            };
+            continue(r + 1)
+        } else ()
     };
     byteBufToBytes(b)
 }
@@ -136,12 +138,12 @@ def makeAll256(repeats: Int): Bytes = {
 def flipByte(bs: Bytes, idx: Int, mask: Int): Bytes = {
     let n = bytesLen(bs);
     let b = byteBufWithCap(n);
-    let i = cellNew(0);
-    while (cellGet(i) < n) {
-        let p = cellGet(i);
-        let v = bytesGet(bs, p);
-        byteBufPush(b, if (p == idx) v ^ mask else v);
-        cellSet(i, p + 1)
+    for (p = 0) {
+        if (p < n) {
+            let v = bytesGet(bs, p);
+            byteBufPush(b, if (p == idx) v ^ mask else v);
+            continue(p + 1)
+        } else ()
     };
     byteBufToBytes(b)
 }
@@ -157,9 +159,8 @@ def verifyPayloadInterop(name: String, payload: Bytes, levels: List Int): Void =
     };
 
     // 2. For each level, test Sidra->Python and Python->Sidra for deflate, zlib, gzip
-    let cur = cellNew(levels);
-    while (match cellGet(cur) { Nil -> false, _ -> true }) {
-        match cellGet(cur) {
+    for (cur = levels) {
+        match cur {
             Cons(lvl, rest) -> {
                 let tag = name + "@L" + intToStr(lvl);
                 let lvlStr = intToStr(lvl);
@@ -227,7 +228,7 @@ def verifyPayloadInterop(name: String, payload: Bytes, levels: List Int): Void =
                     },
                 };
 
-                cellSet(cur, rest)
+                continue(rest)
             },
             Nil -> (),
         }
@@ -241,9 +242,8 @@ def testLargeMultiBlockViaFile(): Void = {
         bytesConcat(makePrngBytes(24576, 314159), bytesConcat(makeAll256(32), makeRepetitiveBytes(400)))
     );
     let levels = [0, 1, 6, 9];
-    let cur = cellNew(levels);
-    while (match cellGet(cur) { Nil -> false, _ -> true }) {
-        match cellGet(cur) {
+    for (cur = levels) {
+        match cur {
             Cons(lvl, rest) -> {
                 let tag = "large_100k@L" + intToStr(lvl);
                 // Sidra compress -> Sidra decompress + check size
@@ -254,7 +254,7 @@ def testLargeMultiBlockViaFile(): Void = {
                         Ok(out) -> check("roundtrip " + tag, bytesEq(out, big)),
                     },
                 };
-                cellSet(cur, rest)
+                continue(rest)
             },
             Nil -> (),
         }

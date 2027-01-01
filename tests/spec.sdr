@@ -62,28 +62,29 @@ def checkBytesEq(name: String, actual: Bytes, expected: Bytes): Void =
 
 def makePrngBytes(count: Int, seed: Int): Bytes = {
     let b = byteBufWithCap(count);
-    let st = cellNew(seed);
-    let i = cellNew(0);
-    while (cellGet(i) < count) {
-        // LCG (Numerical Recipes)
-        let next = cellGet(st) * 1664525 + 1013904223;
-        cellSet(st, next);
-        byteBufPush(b, (next >>> 24) & 255);
-        cellSet(i, cellGet(i) + 1)
+    for (i = 0, st = seed) {
+        if (i < count) {
+            // LCG (Numerical Recipes)
+            let next = st * 1664525 + 1013904223;
+            byteBufPush(b, (next >>> 24) & 255);
+            continue(i + 1, next)
+        } else ()
     };
     byteBufToBytes(b)
 }
 
 def makeAllBytes(repeats: Int): Bytes = {
     let b = byteBufWithCap(256 * repeats);
-    let r = cellNew(0);
-    while (cellGet(r) < repeats) {
-        let i = cellNew(0);
-        while (cellGet(i) < 256) {
-            byteBufPush(b, cellGet(i));
-            cellSet(i, cellGet(i) + 1)
-        };
-        cellSet(r, cellGet(r) + 1)
+    for (r = 0) {
+        if (r < repeats) {
+            for (i = 0) {
+                if (i < 256) {
+                    byteBufPush(b, i);
+                    continue(i + 1)
+                } else ()
+            };
+            continue(r + 1)
+        } else ()
     };
     byteBufToBytes(b)
 }
@@ -91,10 +92,11 @@ def makeAllBytes(repeats: Int): Bytes = {
 def makeRepetitiveText(repeats: Int): Bytes = {
     let phrase = bytesFromString("The quick brown fox jumps over the lazy dog. 0123456789! ");
     let b = byteBufWithCap(bytesLen(phrase) * repeats);
-    let i = cellNew(0);
-    while (cellGet(i) < repeats) {
-        byteBufPushBytes(b, phrase);
-        cellSet(i, cellGet(i) + 1)
+    for (i = 0) {
+        if (i < repeats) {
+            byteBufPushBytes(b, phrase);
+            continue(i + 1)
+        } else ()
     };
     byteBufToBytes(b)
 }
@@ -102,12 +104,12 @@ def makeRepetitiveText(repeats: Int): Bytes = {
 def flipByte(bs: Bytes, idx: Int, mask: Int): Bytes = {
     let n = bytesLen(bs);
     let b = byteBufWithCap(n);
-    let i = cellNew(0);
-    while (cellGet(i) < n) {
-        let p = cellGet(i);
-        let v = bytesGet(bs, p);
-        byteBufPush(b, if (p == idx) v ^ mask else v);
-        cellSet(i, p + 1)
+    for (p = 0) {
+        if (p < n) {
+            let v = bytesGet(bs, p);
+            byteBufPush(b, if (p == idx) v ^ mask else v);
+            continue(p + 1)
+        } else ()
     };
     byteBufToBytes(b)
 }
@@ -143,9 +145,8 @@ def testChecksums(): Void = {
 
 def testRoundtripAllLevels(label: String, payload: Bytes): Void = {
     let levels = [0, 1, 6, 9];
-    let cur = cellNew(levels);
-    while (match cellGet(cur) { Nil -> false, _ -> true }) {
-        match cellGet(cur) {
+    for (cur = levels) {
+        match cur {
             Cons(lvl, rest) -> {
                 let tag = label + "@L" + intToStr(lvl);
                 match deflateLevel(payload, lvl) {
@@ -169,7 +170,7 @@ def testRoundtripAllLevels(label: String, payload: Bytes): Void = {
                         Ok(out) -> checkBytesEq("gzip " + tag, out, payload),
                     },
                 };
-                cellSet(cur, rest)
+                continue(rest)
             },
             Nil -> (),
         }
@@ -426,16 +427,15 @@ def testBoundaryAndMalformedInputs(): Void = {
     };
 
     // Truncated at every prefix of goodZlib -> must Err, never panic
-    let t = cellNew(0);
-    let allTruncErr = cellNew(true);
-    while (cellGet(t) < bytesLen(goodZlib)) {
-        match zlibDecompress(bytesSlice(goodZlib, 0, cellGet(t))) {
-            Ok(_) -> cellSet(allTruncErr, false),
-            Err(_) -> (),
-        };
-        cellSet(t, cellGet(t) + 1)
+    let allTruncErr = for (t = 0) {
+        if (t < bytesLen(goodZlib)) {
+            match zlibDecompress(bytesSlice(goodZlib, 0, t)) {
+                Ok(_) -> false,
+                Err(_) -> continue(t + 1),
+            }
+        } else true
     };
-    check("zlib all truncated prefixes return Err", cellGet(allTruncErr));
+    check("zlib all truncated prefixes return Err", allTruncErr);
 
     // Gzip header & trailer validation
     let goodGzip = gzipCompress(bytesFromString("gzip error test"));
@@ -461,16 +461,15 @@ def testBoundaryAndMalformedInputs(): Void = {
     };
 
     // Truncated at every prefix of goodGzip -> must Err, never panic
-    let g = cellNew(0);
-    let allGzipTruncErr = cellNew(true);
-    while (cellGet(g) < bytesLen(goodGzip)) {
-        match gzipDecompress(bytesSlice(goodGzip, 0, cellGet(g))) {
-            Ok(_) -> cellSet(allGzipTruncErr, false),
-            Err(_) -> (),
-        };
-        cellSet(g, cellGet(g) + 1)
+    let allGzipTruncErr = for (g = 0) {
+        if (g < bytesLen(goodGzip)) {
+            match gzipDecompress(bytesSlice(goodGzip, 0, g)) {
+                Ok(_) -> false,
+                Err(_) -> continue(g + 1),
+            }
+        } else true
     };
-    check("gzip all truncated prefixes return Err", cellGet(allGzipTruncErr))
+    check("gzip all truncated prefixes return Err", allGzipTruncErr)
 }
 
 def testContractAndBoundsRegressions(): Void = {
@@ -569,17 +568,17 @@ def testContractAndBoundsRegressions(): Void = {
     };
     // Roundtrip all compression levels 0..9 on repetitive + binary payloads
     let mixed = bytesConcat(makeRepetitiveText(12), makePrngBytes(256, 777));
-    let lvl = cellNew(0);
-    while (cellGet(lvl) <= 9) {
-        let l = cellGet(lvl);
-        match zlibCompressLevel(mixed, l) {
-            Err(e) -> check("zlib L" + intToStr(l) + ": " + compressErrorToString(e), false),
-            Ok(z) -> match zlibDecompress(z) {
-                Err(e) -> check("zlib dec L" + intToStr(l) + ": " + compressErrorToString(e), false),
-                Ok(out) -> checkBytesEq("zlib roundtrip L" + intToStr(l), out, mixed),
-            },
-        };
-        cellSet(lvl, l + 1)
+    for (l = 0) {
+        if (l <= 9) {
+            match zlibCompressLevel(mixed, l) {
+                Err(e) -> check("zlib L" + intToStr(l) + ": " + compressErrorToString(e), false),
+                Ok(z) -> match zlibDecompress(z) {
+                    Err(e) -> check("zlib dec L" + intToStr(l) + ": " + compressErrorToString(e), false),
+                    Ok(out) -> checkBytesEq("zlib roundtrip L" + intToStr(l), out, mixed),
+                },
+            };
+            continue(l + 1)
+        } else ()
     }
 }
 
@@ -676,30 +675,33 @@ def testCrc32c(): Void = {
 
     // 32 0xFF bytes -> 0x62A8AB43 (1655221059)
     let ff32 = stdBytesZeroed(32);
-    let fi = cellNew(0);
-    while (cellGet(fi) < 32) {
-        stdBytesSet(ff32, cellGet(fi), 255);
-        cellSet(fi, cellGet(fi) + 1)
+    for (fi = 0) {
+        if (fi < 32) {
+            stdBytesSet(ff32, fi, 255);
+            continue(fi + 1)
+        } else ()
     };
     check("crc32c 32 0xFF Bytes", crc32cBytes(ff32) == 1655221059);
     check("crc32c 32 0xFF ImmBytes", crc32cImmBytes(stdBytesToImm(ff32)) == 1655221059);
 
     // 32 ascending 0x00..0x1F -> 0x46DD794E (1188919630)
     let asc32 = stdBytesZeroed(32);
-    let ai = cellNew(0);
-    while (cellGet(ai) < 32) {
-        stdBytesSet(asc32, cellGet(ai), cellGet(ai));
-        cellSet(ai, cellGet(ai) + 1)
+    for (ai = 0) {
+        if (ai < 32) {
+            stdBytesSet(asc32, ai, ai);
+            continue(ai + 1)
+        } else ()
     };
     check("crc32c 32 asc Bytes", crc32cBytes(asc32) == 1188919630);
     check("crc32c 32 asc ImmBytes", crc32cImmBytes(stdBytesToImm(asc32)) == 1188919630);
 
     // 32 descending 0x1F..0x00 -> 0x113FDB5C (289397596)
     let desc32 = stdBytesZeroed(32);
-    let di = cellNew(0);
-    while (cellGet(di) < 32) {
-        stdBytesSet(desc32, cellGet(di), 31 - cellGet(di));
-        cellSet(di, cellGet(di) + 1)
+    for (di = 0) {
+        if (di < 32) {
+            stdBytesSet(desc32, di, 31 - di);
+            continue(di + 1)
+        } else ()
     };
     check("crc32c 32 desc Bytes", crc32cBytes(desc32) == 289397596);
     check("crc32c 32 desc ImmBytes", crc32cImmBytes(stdBytesToImm(desc32)) == 289397596);
